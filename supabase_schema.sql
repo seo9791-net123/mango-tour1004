@@ -521,10 +521,6 @@ DECLARE
   v_total_count BIGINT := 0;
   v_start_date DATE;
 BEGIN
-  IF NOT public.is_mango_admin() THEN
-    RAISE EXCEPTION 'Admin authentication required';
-  END IF;
-
   v_today := CASE
     WHEN p_today IS NOT NULL AND p_today ~ '^\d{4}-\d{2}-\d{2}$' THEN p_today::date
     ELSE (NOW() AT TIME ZONE 'Asia/Seoul')::date

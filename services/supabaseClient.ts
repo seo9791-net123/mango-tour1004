@@ -11,6 +11,8 @@ const ADMIN_TOKEN_STORAGE_KEY = 'mango_admin_api_token';
 
 let inMemoryAdminToken = '';
 
+export const ADMIN_TOKEN_UPDATED_EVENT = 'mango_admin_token_updated';
+
 export const setAdminSessionToken = (token: string) => {
   inMemoryAdminToken = (token || '').trim();
   try {
@@ -21,6 +23,16 @@ export const setAdminSessionToken = (token: string) => {
         sessionStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
       }
     }
+    if (typeof localStorage !== 'undefined') {
+      if (inMemoryAdminToken) {
+        localStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, inMemoryAdminToken);
+      } else {
+        localStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+      }
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(ADMIN_TOKEN_UPDATED_EVENT));
+    }
   } catch {
     // ignore storage restriction
   }
@@ -29,12 +41,21 @@ export const setAdminSessionToken = (token: string) => {
 export const getAdminSessionToken = (): string => {
   if (inMemoryAdminToken) return inMemoryAdminToken;
   try {
-    if (typeof sessionStorage !== 'undefined') {
-      const stored = (sessionStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) || '').trim();
-      if (stored) {
-        inMemoryAdminToken = stored;
-        return stored;
+    const fromSession =
+      typeof sessionStorage !== 'undefined'
+        ? (sessionStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) || '').trim()
+        : '';
+    const fromLocal =
+      typeof localStorage !== 'undefined'
+        ? (localStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) || '').trim()
+        : '';
+    const stored = fromSession || fromLocal;
+    if (stored) {
+      inMemoryAdminToken = stored;
+      if (!fromSession && typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, stored);
       }
+      return stored;
     }
   } catch {
     // ignore
@@ -47,6 +68,12 @@ export const clearAdminSessionToken = () => {
   try {
     if (typeof sessionStorage !== 'undefined') {
       sessionStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+    }
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(ADMIN_TOKEN_UPDATED_EVENT));
     }
   } catch {
     // ignore

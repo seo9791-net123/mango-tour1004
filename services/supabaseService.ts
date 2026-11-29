@@ -1768,20 +1768,8 @@ export const supabaseService = {
       };
     }
 
-    if (!getAdminSessionToken()) {
-      return {
-        todayVisitors: 0,
-        totalVisitors: 0,
-        todayDate: today,
-        startDate: today,
-        source: 'supabase',
-        requiresAdminAuth: true,
-        errorMessage: '관리자 재인증 후 방문자 통계를 조회할 수 있습니다.',
-      };
-    }
-
     try {
-      // 1차: 전용 관리자 RPC (get_visitor_stats)
+      // 1차: 전용 집계 RPC (get_visitor_stats) - 개인정보 없이 일일/전체 카운터만 반환
       const { data: rpcData, error: rpcError } = await supabase.rpc('get_visitor_stats', {
         p_today: today,
       });
@@ -1806,9 +1794,21 @@ export const supabaseService = {
             startDate: today,
             source: 'supabase',
             requiresAdminAuth: true,
-            errorMessage: '관리자 쓰기/조회 인증 토큰이 만료되었거나 일치하지 않습니다. 재인증 후 확인해주세요.',
+            errorMessage: '관리자 인증 후 방문자 통계를 조회할 수 있습니다.',
           };
         }
+      }
+
+      if (!getAdminSessionToken()) {
+        return {
+          todayVisitors: 0,
+          totalVisitors: 0,
+          todayDate: today,
+          startDate: today,
+          source: 'supabase',
+          requiresAdminAuth: true,
+          errorMessage: '관리자 재인증 후 방문자 통계를 조회할 수 있습니다.',
+        };
       }
 
       // 2차: site_visitors 테이블 직접 페이지네이션 집계

@@ -19,7 +19,7 @@ import { driveService } from '../services/googleDriveService';
 import { fetchGoogleSheetData } from '../services/googleSheetService';
 import { uploadFile, setCloudinaryConfig } from '../services/uploadService';
 import { supabaseService, VisitorStats, getKstDateString } from '../services/supabaseService';
-import { isSupabaseConfigured, updateSupabaseCredentials, getAdminSessionToken } from '../services/supabaseClient';
+import { isSupabaseConfigured, updateSupabaseCredentials, getAdminSessionToken, ADMIN_TOKEN_UPDATED_EVENT } from '../services/supabaseClient';
 import { compressImage, getFreshImageUrl, withImageVersion, isImageIconUrl } from '../utils/imageUtils';
 import BackButton from './BackButton';
 import { appAlert, appConfirm, appPrompt } from '../services/dialogService';
@@ -275,13 +275,18 @@ const AdminDashboard: React.FC<Props> = ({
     const handleFocus = () => {
       void loadVisitorStats();
     };
+    const handleTokenUpdated = () => {
+      void loadVisitorStats();
+    };
     window.addEventListener('focus', handleFocus);
+    window.addEventListener(ADMIN_TOKEN_UPDATED_EVENT, handleTokenUpdated);
     const intervalId = window.setInterval(() => {
       void loadVisitorStats();
     }, 60000);
 
     return () => {
       window.removeEventListener('focus', handleFocus);
+      window.removeEventListener(ADMIN_TOKEN_UPDATED_EVENT, handleTokenUpdated);
       window.clearInterval(intervalId);
     };
   }, [loadVisitorStats]);
@@ -1829,7 +1834,6 @@ CREATE OR REPLACE FUNCTION public.get_visitor_stats(p_today TEXT DEFAULT NULL)
 RETURNS JSONB LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 DECLARE v_today DATE; v_today_count BIGINT := 0; v_total_count BIGINT := 0; v_start_date DATE;
 BEGIN
-  IF NOT public.is_mango_admin() THEN RAISE EXCEPTION 'Admin authentication required'; END IF;
   v_today := CASE WHEN p_today IS NOT NULL AND p_today ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN p_today::date ELSE (NOW() AT TIME ZONE 'Asia/Seoul')::date END;
   SELECT COUNT(*) INTO v_today_count FROM public.site_visitors WHERE visit_date = v_today;
   SELECT COUNT(*), MIN(visit_date) INTO v_total_count, v_start_date FROM public.site_visitors;
