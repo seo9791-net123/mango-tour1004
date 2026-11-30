@@ -1,6 +1,11 @@
 {
-  "short_name": "MANGO TOUR",
-  "name": "MANGO TOUR - 베트남 프리미엄 골프 & 맞춤 여행",
+  "name": "MANGO TOUR ERP",
+  "short_name": "망고투어 ERP",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f172a",
+  "orientation": "portrait",
   "icons": [
     {
       "src": "/icon-192.png",
@@ -15,14 +20,14 @@
       "purpose": "any maskable"
     },
     {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml"
     }
-  ],
-  "start_url": "/",
-  "display": "standalone",
-  "theme_color": "#0A7E54",
-  "background_color": "#F2F2F7",
-  "orientation": "portrait"
+  ]
 }

@@ -1484,6 +1484,35 @@ const App: React.FC = () => {
   const isAdmin = user?.role === 'admin';
   const effectiveShowDetailedCosts = isAdmin ? adminShowDetailedCosts : quotationSettings.showDetailedCostsToCustomers;
 
+  const siteHeaderRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isDataLoaded) return;
+    const headerEl = siteHeaderRef.current;
+    if (!headerEl) return;
+
+    const updateHeaderHeight = () => {
+      const h = headerEl.getBoundingClientRect().height;
+      if (h > 0) {
+        document.documentElement.style.setProperty('--site-header-height', `${Math.ceil(h)}px`);
+      }
+    };
+
+    updateHeaderHeight();
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(updateHeaderHeight);
+      observer.observe(headerEl);
+    }
+    window.addEventListener('resize', updateHeaderHeight);
+    window.addEventListener('orientationchange', updateHeaderHeight);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateHeaderHeight);
+      window.removeEventListener('orientationchange', updateHeaderHeight);
+    };
+  }, [isDataLoaded, currentPage, user]);
+
   // 개인정보처리방침 전용 뷰 (https://mangotour.co.kr 접속 또는 /privacy 라우트 시 메인 화면 대신 표시)
   if (currentPage === 'privacy') {
     return <Privacy onGoHome={() => navigateTo('home', null)} />;
@@ -1499,11 +1528,15 @@ const App: React.FC = () => {
       {showSplash && <SplashScreen isExiting={isSplashExiting} />}
       {isDataLoaded && (
       <div
-        className={`min-h-screen min-h-[100dvh] bg-[#F2F2F7] text-[#3A3A3C] flex flex-col font-sans pb-safe md:pb-0 select-text w-full max-w-full transition-opacity duration-700 ease-out print:min-h-0 print:pb-0 print:bg-white print:block ${
+        className={`min-h-[100dvh] bg-[#F2F2F7] text-[#3A3A3C] flex flex-col font-sans pb-safe md:pb-[env(safe-area-inset-bottom,0px)] select-text w-full max-w-full transition-opacity duration-700 ease-out print:min-h-0 print:pb-0 print:bg-white print:block ${
           showSplash && !isSplashExiting ? 'opacity-0' : 'opacity-100'
         }`}
       >
-      <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-black/[0.06] no-print" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+      <header
+        ref={siteHeaderRef}
+        className="fixed top-0 inset-x-0 z-[90] bg-white/85 backdrop-blur-md border-b border-black/[0.06] no-print"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      >
         <div className="max-w-7xl mx-auto px-2 sm:px-4 py-2 sm:py-2.5 flex justify-between items-center gap-1.5 sm:gap-2">
           {/* Left: Logo & Live Ho Chi Minh Weather */}
           <div className="flex items-center gap-1 min-[400px]:gap-1.5 sm:gap-2.5 min-w-0">
@@ -1574,6 +1607,7 @@ const App: React.FC = () => {
           </nav>
         </div>
       </header>
+      <div aria-hidden="true" className="w-full shrink-0 no-print" style={{ height: 'var(--site-header-height)' }} />
 
       <main className={`flex-1 flex flex-col w-full max-w-full min-w-0 ${selectedProduct ? 'print:hidden' : ''}`}>
         {currentPage === 'admin' && isAdmin ? (
@@ -1751,7 +1785,10 @@ const App: React.FC = () => {
 
       {/* Floating Kakao 1:1 Consultation Trigger (PC only, aligned inside max-w-7xl container right edge) */}
       {!isChatOpen && (
-        <div className="hidden md:block fixed inset-x-0 bottom-6 z-[9990] pointer-events-none no-print">
+        <div
+          className="hidden md:block fixed inset-x-0 bottom-6 z-[9990] pointer-events-none no-print"
+          style={{ bottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))' }}
+        >
           <div className="max-w-7xl mx-auto px-4 flex justify-end items-center">
             <a
               href="https://open.kakao.com/o/sSFSVlZi"
@@ -1778,8 +1815,8 @@ const App: React.FC = () => {
 
       {/* Popup Notification */}
       {showPopup && popup.isActive && (
-        <div className="no-print fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white rounded-[20px] overflow-hidden shadow-2xl w-[80%] md:w-full md:max-w-sm max-h-[80vh] md:max-h-[90vh] h-auto flex flex-col animate-scale-in overflow-y-auto">
+        <div className="no-print fixed inset-0 z-[9999] flex items-center justify-center p-4 pt-safe pb-safe bg-black/45 backdrop-blur-xs animate-fade-in">
+          <div className="bg-white rounded-[20px] overflow-hidden shadow-2xl w-[80%] md:w-full md:max-w-sm max-h-[80dvh] md:max-h-[90dvh] h-auto flex flex-col animate-scale-in overflow-y-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
             {popup.image && (
               <div className={`relative shrink-0 overflow-hidden bg-gray-950 flex items-center justify-center ${
                 popup.imageHeight === 'compact' ? 'h-36 md:h-48' :
@@ -1867,8 +1904,8 @@ const App: React.FC = () => {
       )}
 
       {showAuthModal && (
-        <div className="no-print fixed inset-0 bg-black/40 flex items-end md:items-center justify-center z-[10000] p-0 md:px-4 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white rounded-t-3xl md:rounded-[20px] px-5 pt-2 pb-7 md:p-8 w-full md:max-w-md max-h-[90vh] flex flex-col justify-center shadow-2xl relative animate-ios-sheet-up overflow-y-auto">
+        <div className="no-print fixed inset-0 bg-black/40 flex items-end md:items-center justify-center z-[10000] p-0 pt-safe md:px-4 backdrop-blur-xs animate-fade-in">
+          <div className="bg-white rounded-t-3xl md:rounded-[20px] px-5 pt-2 pb-[max(1.75rem,env(safe-area-inset-bottom,0px))] md:p-8 w-full md:max-w-md max-h-[90dvh] flex flex-col justify-center shadow-2xl relative animate-ios-sheet-up overflow-y-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
             <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-4 md:hidden shrink-0" />
             <button type="button" onClick={() => { setShowAuthModal(false); resetAuthFields(); }} className="absolute top-4 right-4 w-8 h-8 rounded-full bg-[#F2F2F7] text-[#8E8E93] hover:text-gray-900 font-bold text-sm flex items-center justify-center cursor-pointer transition active:scale-90">✕</button>
             <h2 className="text-2xl font-extrabold tracking-tight text-center mb-6 text-gray-900">{authMode === 'login' ? '로그인' : '회원가입'}</h2>

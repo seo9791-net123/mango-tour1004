@@ -525,7 +525,10 @@ const InterpreterPortfolioModal: React.FC<Props> = ({ isOpen, onClose }) => {
       aria-labelledby="interpreter-portfolio-heading"
     >
       {/* Top Bar */}
-      <header className="bg-white border-b border-black/[0.08] px-3 sm:px-6 py-3 sm:py-3.5 shrink-0 sticky top-0 z-20">
+      <header
+        className="bg-white border-b border-black/[0.08] px-3 sm:px-6 py-3 sm:py-3.5 shrink-0 sticky top-0 z-20"
+        style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 0.75rem)' }}
+      >
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
           <button
             type="button"
@@ -578,7 +581,10 @@ const InterpreterPortfolioModal: React.FC<Props> = ({ isOpen, onClose }) => {
       </header>
 
       {/* Main Scrollable Content */}
-      <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 py-5 sm:py-9 pb-28">
+      <main
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 py-5 sm:py-9 pb-28"
+        style={{ WebkitOverflowScrolling: 'touch', paddingBottom: 'calc(7rem + env(safe-area-inset-bottom, 0px))' }}
+      >
         <div className="max-w-7xl mx-auto space-y-6 sm:space-y-9">
           {/* Admin Toolbar */}
           {isAdminEditing && (

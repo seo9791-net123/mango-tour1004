@@ -134,7 +134,8 @@ const SectionDetailModal: React.FC<Props> = ({ section, pageLabel, onClose }) =>
   const modalContent = (
     <>
       <div
-        className="fixed inset-0 z-[10000] w-full max-w-full flex items-end justify-center p-0 bg-black/45 backdrop-blur-xs animate-fade-in overscroll-contain md:block md:bg-[#F5F7F6] md:backdrop-blur-none md:overflow-y-auto"
+        className="fixed inset-0 z-[10000] w-full max-w-full pt-safe md:pt-0 flex items-end justify-center p-0 bg-black/45 backdrop-blur-xs animate-fade-in overscroll-contain md:block md:bg-[#F5F7F6] md:backdrop-blur-none md:overflow-y-auto"
+        style={{ WebkitOverflowScrolling: 'touch' }}
         onClick={onClose}
         role="dialog"
         aria-modal="true"
@@ -163,7 +164,10 @@ const SectionDetailModal: React.FC<Props> = ({ section, pageLabel, onClose }) =>
 
           {/* Mobile Scrollable Body */}
           {isBusinessInterpreter ? (
-            <div className="md:hidden flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 pb-24 space-y-5">
+            <div
+              className="md:hidden flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 pb-24 space-y-5"
+              style={{ WebkitOverflowScrolling: 'touch', paddingBottom: 'calc(6rem + env(safe-area-inset-bottom, 0px))' }}
+            >
               {/* Top Interpreter Profile Card */}
               <div className="rounded-2xl border border-[#1E6B4B]/15 bg-[#F8FBF9] p-4 sm:p-5 space-y-4">
                 <div className="flex items-center gap-3.5 sm:gap-4">
@@ -255,7 +259,10 @@ const SectionDetailModal: React.FC<Props> = ({ section, pageLabel, onClose }) =>
               )}
             </div>
           ) : (
-            <div className="md:hidden flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 pb-24 space-y-4">
+            <div
+              className="md:hidden flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 pb-24 space-y-4"
+              style={{ WebkitOverflowScrolling: 'touch', paddingBottom: 'calc(6rem + env(safe-area-inset-bottom, 0px))' }}
+            >
               {images.length > 0 && (
                 <AdaptiveImageViewer
                   images={images}
@@ -336,7 +343,10 @@ const SectionDetailModal: React.FC<Props> = ({ section, pageLabel, onClose }) =>
           )}
 
           {/* ================= PC DESKTOP (>= 768px): Full-Width Page Layout Matching Home max-w-7xl ================= */}
-          <header className="hidden md:block sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-black/[0.07]">
+          <header
+            className="hidden md:block sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-black/[0.07]"
+            style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+          >
             <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <BackButton
@@ -367,7 +377,10 @@ const SectionDetailModal: React.FC<Props> = ({ section, pageLabel, onClose }) =>
             </div>
           </header>
 
-          <main className="hidden md:block max-w-7xl mx-auto px-4 pt-7 pb-16 space-y-6">
+          <main
+            className="hidden md:block max-w-7xl mx-auto px-4 pt-7 pb-16 space-y-6"
+            style={{ paddingBottom: 'calc(4rem + env(safe-area-inset-bottom, 0px))' }}
+          >
             {isBusinessInterpreter ? (
               <>
                 {/* Desktop Business Interpreter Hero */}

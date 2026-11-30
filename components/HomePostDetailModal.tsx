@@ -79,7 +79,8 @@ const HomePostDetailModal: React.FC<Props> = ({
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-[10000] bg-black/55 min-[769px]:bg-[#F5F7F6] flex items-end md:items-center min-[769px]:block justify-center p-0 md:p-4 min-[769px]:p-0 backdrop-blur-sm min-[769px]:backdrop-blur-none min-[769px]:overflow-y-auto animate-fade-in overscroll-contain"
+      className="fixed inset-0 z-[10000] bg-black/55 min-[769px]:bg-[#F5F7F6] pt-safe min-[769px]:pt-0 flex items-end md:items-center min-[769px]:block justify-center p-0 md:p-4 min-[769px]:p-0 backdrop-blur-sm min-[769px]:backdrop-blur-none min-[769px]:overflow-y-auto animate-fade-in overscroll-contain"
+      style={{ WebkitOverflowScrolling: 'touch' }}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -88,6 +89,7 @@ const HomePostDetailModal: React.FC<Props> = ({
       {/* Desktop (>= 769px) Sticky Full-Screen Top Navigation Bar */}
       <header
         className="hidden min-[769px]:block sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-black/[0.07]"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="max-w-7xl mx-auto px-6 h-14 flex items-center justify-between gap-3">
@@ -119,7 +121,10 @@ const HomePostDetailModal: React.FC<Props> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Left/Top: Content & Image */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white px-5 py-5 sm:px-7 sm:py-6 md:px-9 md:py-8 scrollbar-hide min-[769px]:flex-none min-[769px]:overflow-visible min-[769px]:col-span-8 min-[769px]:rounded-3xl min-[769px]:border min-[769px]:border-black/[0.07] min-[769px]:shadow-xs min-[769px]:p-9">
+        <div
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white px-5 py-5 sm:px-7 sm:py-6 md:px-9 md:py-8 scrollbar-hide min-[769px]:flex-none min-[769px]:overflow-visible min-[769px]:col-span-8 min-[769px]:rounded-3xl min-[769px]:border min-[769px]:border-black/[0.07] min-[769px]:shadow-xs min-[769px]:p-9"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
           <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-4 md:hidden" />
 
           <div className="flex justify-between items-start gap-3 mb-5 sm:mb-6">

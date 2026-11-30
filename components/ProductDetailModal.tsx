@@ -93,12 +93,16 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
   const detailPageContent = (
     <div
       className="fixed inset-0 z-[10000] w-full max-w-full bg-[#F5F7F6] overflow-y-auto overscroll-contain animate-fade-in"
+      style={{ WebkitOverflowScrolling: 'touch' }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="product-detail-modal-title"
     >
       {/* Sticky Top Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-black/[0.07]">
+      <header
+        className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-black/[0.07]"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      >
         <div className="max-w-7xl mx-auto px-3.5 sm:px-4 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <BackButton onClick={onClose} variant="light" label="뒤로가기" className="shrink-0 border border-black/[0.08]" />
@@ -121,7 +125,10 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
       </header>
 
       {/* Main Dedicated Full-Screen Product Detail Canvas */}
-      <main className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-7 pb-14 md:pb-16 space-y-3 md:space-y-6">
+      <main
+        className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-7 pb-14 md:pb-16 space-y-3 md:space-y-6"
+        style={{ paddingBottom: 'calc(3.5rem + env(safe-area-inset-bottom, 0px))' }}
+      >
         {/* 1. Top Section: Gallery (Left) + Product Summary & CTA (Right) */}
         <section className="bg-white rounded-none md:rounded-3xl border-b md:border border-black/[0.07] p-4 sm:p-6 lg:p-8 shadow-none md:shadow-xs">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-9 items-start">

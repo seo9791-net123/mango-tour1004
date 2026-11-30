@@ -847,12 +847,14 @@ const CommunityBoard: React.FC<Props> = ({
       {/* Post Detail & Edit Modal */}
       {viewingPost && user && createPortal(
         <div
-          className="fixed inset-0 bg-black/55 min-[769px]:bg-[#F5F7F6] flex items-end md:items-center min-[769px]:block justify-center z-[10000] p-0 md:p-4 min-[769px]:p-0 backdrop-blur-sm min-[769px]:backdrop-blur-none min-[769px]:overflow-y-auto animate-fade-in overscroll-contain"
+          className="fixed inset-0 bg-black/55 min-[769px]:bg-[#F5F7F6] pt-safe min-[769px]:pt-0 flex items-end md:items-center min-[769px]:block justify-center z-[10000] p-0 md:p-4 min-[769px]:p-0 backdrop-blur-sm min-[769px]:backdrop-blur-none min-[769px]:overflow-y-auto animate-fade-in overscroll-contain"
+          style={{ WebkitOverflowScrolling: 'touch' }}
           onClick={() => setViewingPost(null)}
         >
           {/* Desktop (>= 769px) Sticky Full-Screen Top Navigation Bar */}
           <header
             className="hidden min-[769px]:block sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-black/[0.07]"
+            style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
@@ -1273,7 +1275,10 @@ const CommunityBoard: React.FC<Props> = ({
                     </div>
 
                     {/* Comment Input */}
-                    <div className="p-3 bg-white border-t border-gray-200">
+                    <div
+                      className="p-3 bg-white border-t border-gray-200"
+                      style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 0.75rem)' }}
+                    >
                         <div className="relative">
                             <input
                                 className="w-full bg-gray-100 border-0 rounded-full py-2 md:py-2.5 pl-3.5 pr-9 focus:ring-2 focus:ring-gold-500 outline-none text-xs md:text-sm"
