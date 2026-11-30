@@ -5,6 +5,7 @@ import { getTravelDays, calculateCostItemTotal } from '../utils/costBreakdownUti
 import { generateQuotationPdf } from '../utils/quotationExportUtils';
 import { extractReadableErrorMessage, submitQuotationWithPdf } from '../services/quotationSubmitService';
 import { useQuotationMobileLock } from '../utils/useQuotationMobileLock';
+import { stripHtmlToPlainText } from '../utils/richTextUtils';
 
 interface Props {
   product: Product;
@@ -217,7 +218,7 @@ const QuotationModal: React.FC<Props> = ({
     const found = new Set<string>();
     const scanText = [
       product.title,
-      product.description,
+      stripHtmlToPlainText(product.description),
       ...(product.itinerary || []).flatMap(d => d.activities)
     ].join(' ');
     const matches = scanText.match(/([가-힣a-zA-Z0-9&\-\.]+\s*(?:[가-힣a-zA-Z0-9&\-\.]+\s*)?CC)/g);
@@ -238,7 +239,8 @@ const QuotationModal: React.FC<Props> = ({
   const extractedTourItems = (() => {
     if (product.type === 'golf') return [] as string[];
     const tourCost = costItems.find(i => (i.category.includes('투어') && !i.category.includes('차량')) || i.category.includes('관광'));
-    return [tourCost?.detail || `${product.title}${product.description ? ` (${product.description})` : ''}`];
+    const plainDesc = stripHtmlToPlainText(product.description);
+    return [tourCost?.detail || `${product.title}${plainDesc ? ` (${plainDesc})` : ''}`];
   })();
 
   const hotelCostItem = costItems.find(i => i.category.includes('숙박') || i.category.includes('호텔') || i.category.includes('리조트') || i.category.includes('풀빌라'));

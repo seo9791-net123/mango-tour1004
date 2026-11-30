@@ -4,6 +4,7 @@ import { Product, PageSection, RecommendedDiscountPopup } from '../types';
 import SectionDetailModal from './SectionDetailModal';
 import BackButton from './BackButton';
 import { getFreshImageUrl } from '../utils/imageUtils';
+import { stripHtmlToPlainText } from '../utils/richTextUtils';
 import { appConfirm } from '../services/dialogService';
 import RecommendedDiscountModal, {
   isDiscountPopupHiddenToday,
@@ -14,6 +15,7 @@ interface Props {
   category: string;
   products: Product[];
   onProductClick: (id: string) => void;
+  onProductPreview?: (product: Product) => void;
   onBack: () => void;
   isLoggedIn?: boolean;
   onReqLogin?: () => void;
@@ -67,6 +69,7 @@ const CategoryPage: React.FC<Props> = ({
   category,
   products,
   onProductClick,
+  onProductPreview,
   onBack,
   isLoggedIn,
   onReqLogin,
@@ -121,6 +124,10 @@ const CategoryPage: React.FC<Props> = ({
   }, [products, isRecommendedCategory, selectedDuration]);
 
   const handlePreviewClick = async (product: Product) => {
+    if (onProductPreview) {
+      onProductPreview(product);
+      return;
+    }
     if (!isLoggedIn) {
       const ok = await appConfirm('상세 정보 보기 및 상담 문의는 로그인 후 이용 가능합니다. 로그인하시겠습니까?');
       if (ok) {
@@ -220,7 +227,12 @@ const CategoryPage: React.FC<Props> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 md:gap-4">
             {filteredProducts.map(product => (
               <div key={product.id} className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm overflow-hidden group hover:shadow-md transition-all duration-200 flex flex-col">
-                <div className="relative h-44 xs:h-48 overflow-hidden bg-gray-100">
+                <button
+                  type="button"
+                  onClick={() => handlePreviewClick(product)}
+                  className="relative h-44 xs:h-48 w-full overflow-hidden bg-gray-100 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A7E54]"
+                  aria-label={`${product.title} 상세 보기`}
+                >
                   <img 
                     src={getFreshImageUrl(product.image)} 
                     alt={product.title} 
@@ -238,7 +250,7 @@ const CategoryPage: React.FC<Props> = ({
                   <div className="absolute top-3 right-3 bg-black/55 backdrop-blur-md text-white text-[11px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">
                     {product.duration}
                   </div>
-                </div>
+                </button>
                 <div className="p-4 sm:p-5 flex flex-col flex-1">
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <span className="text-xs text-[#0A7E54] font-bold tracking-tight whitespace-nowrap">{product.location}</span>
@@ -246,8 +258,16 @@ const CategoryPage: React.FC<Props> = ({
                       {product.type === 'golf' ? '골프' : product.type === 'tour' ? '관광' : '호텔&빌라'}
                     </span>
                   </div>
-                  <h3 className="font-bold tracking-tight text-base xs:text-lg mb-1.5 text-gray-900 line-clamp-2 leading-snug">{product.title}</h3>
-                  <p className="text-[#3A3A3C] text-xs xs:text-sm font-normal mb-3.5 line-clamp-2 leading-relaxed flex-1">{product.description}</p>
+                  <h3 className="font-bold tracking-tight text-base xs:text-lg mb-1.5 text-gray-900 line-clamp-2 leading-snug">
+                    <button
+                      type="button"
+                      onClick={() => handlePreviewClick(product)}
+                      className="text-left hover:text-[#0A7E54] transition-colors cursor-pointer"
+                    >
+                      {product.title}
+                    </button>
+                  </h3>
+                  <p className="text-[#3A3A3C] text-xs xs:text-sm font-normal mb-3.5 line-clamp-2 leading-relaxed flex-1">{stripHtmlToPlainText(product.description)}</p>
                   
                   <div className="flex flex-col gap-2.5 mt-auto border-t border-black/[0.06] pt-3.5">
                     <div className="flex justify-between items-center gap-2">

@@ -25,6 +25,8 @@ import BackButton from './BackButton';
 import { appAlert, appConfirm, appPrompt } from '../services/dialogService';
 import { getTravelDays, getItemPricingType, calculateCostItemTotal } from '../utils/costBreakdownUtils';
 import RecommendedDiscountModal, { RecommendedDiscountCard } from './RecommendedDiscountModal';
+import AdminProductEditorModal from './AdminProductEditorModal';
+import { stripHtmlToPlainText } from '../utils/richTextUtils';
 
 interface Props {
   users: User[];
@@ -190,6 +192,10 @@ const AdminDashboard: React.FC<Props> = ({
     message?: string;
   }>({ status: 'idle' });
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [productEditorModal, setProductEditorModal] = useState<{
+    mode: 'create' | 'edit';
+    product: Product;
+  } | null>(null);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [editingPackage, setEditingPackage] = useState<CustomTripPackage | null>(null);
   const [packageToDelete, setPackageToDelete] = useState<CustomTripPackage | null>(null);
@@ -564,6 +570,26 @@ const AdminDashboard: React.FC<Props> = ({
     });
   };
 
+  const handleSaveProductFromModal = async (savedProduct: Product) => {
+    const previousProducts = [...products];
+    try {
+      const exists = products.some((p) => p.id === savedProduct.id);
+      const nextProducts = exists
+        ? products.map((p) => (p.id === savedProduct.id ? savedProduct : p))
+        : [savedProduct, ...products];
+      await setProducts(nextProducts);
+      showToast(
+        exists
+          ? `✅ '${savedProduct.title}' 상품 정보가 저장되었습니다.`
+          : `✅ 새 상품 '${savedProduct.title}'이(가) 등록되었습니다.`
+      );
+    } catch (error) {
+      console.error('Failed to save product:', error);
+      setProducts(previousProducts);
+      await appAlert('상품 저장 중 오류가 발생했습니다. 이전 상태로 복구합니다.');
+    }
+  };
+
   // ... Itinerary Handlers ...
   const handleItineraryDayAdd = (productId: string) => {
     const product = products.find(p => p.id === productId);
@@ -613,23 +639,6 @@ const AdminDashboard: React.FC<Props> = ({
       activities: newItinerary[dayIndex].activities.map((act, idx) => idx === activityIndex ? value : act)
     };
     handleProductFieldChange(productId, 'itinerary', newItinerary);
-  };
-
-  const handleProductDetailImageAdd = (productId: string, e: React.ChangeEvent<HTMLInputElement>) => {
-    handleFileUpload(e, (url) => {
-      const product = products.find(p => p.id === productId);
-      if (!product) return;
-      const detailImages = [...(product.detailImages || [])];
-      detailImages.push(url);
-      handleProductFieldChange(productId, 'detailImages', detailImages);
-    });
-  };
-
-  const handleProductDetailImageRemove = (productId: string, imageIdx: number) => {
-    const product = products.find(p => p.id === productId);
-    if (!product) return;
-    const detailImages = (product.detailImages || []).filter((_, i) => i !== imageIdx);
-    handleProductFieldChange(productId, 'detailImages', detailImages);
   };
 
   // Product Cost Items Management Handlers
@@ -2988,11 +2997,25 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                   {isSyncing ? '🔄 동기화 중...' : '📊 구글 시트 동기화'}
                 </button>
                 <button 
+                  type="button"
                   onClick={() => {
-                    const newProd: Product = { id: Date.now().toString(), title: '새 여행 상품', description: '상품 설명을 입력하세요.', image: 'https://images.unsplash.com/photo-1587174486073-ae5e5cff23aa?q=80&w=800', price: 0, location: '지역', duration: '3박 5일', type: 'tour', itinerary: [] };
-                    setProducts([newProd, ...products]);
+                    const newProd: Product = {
+                      id: Date.now().toString(),
+                      title: '',
+                      description: '',
+                      detailContent: '',
+                      inclusions: '',
+                      exclusions: '',
+                      image: '/images/products/hcm-golf-day.jpg',
+                      price: 0,
+                      location: '호치민',
+                      duration: '3박 5일',
+                      type: 'golf',
+                      itinerary: [],
+                    };
+                    setProductEditorModal({ mode: 'create', product: newProd });
                   }} 
-                  className="bg-gold-500 text-white px-3 sm:px-5 py-2 rounded-xl font-bold shadow-lg text-xs sm:text-sm whitespace-nowrap"
+                  className="bg-gold-500 hover:bg-gold-600 text-white px-3 sm:px-5 py-2 rounded-xl font-bold shadow-lg text-xs sm:text-sm whitespace-nowrap cursor-pointer transition"
                 >
                   + 새 상품 추가
                 </button>
@@ -3058,14 +3081,14 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                      />
                    </div>
                    
-                   <div className="p-4 space-y-2">
+                   <div className="p-4 space-y-2 flex-1 flex flex-col">
                      <div className="space-y-0.5">
                         <label className="text-[10px] font-bold text-gold-600 uppercase">상품명</label>
                         <input className="w-full font-bold text-gray-800 border-b-2 border-transparent focus:border-gold-500 outline-none transition" value={p.title} onChange={e => handleProductFieldChange(p.id, 'title', e.target.value)} />
                      </div>
                      <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-0.5">
-                           <label className="text-[10px] font-bold text-gray-400 uppercase">가격 (USD)</label>
+                           <label className="text-[10px] font-bold text-gray-400 uppercase">1인 시작 가격 (USD)</label>
                           <input type="number" className="w-full text-red-600 font-bold border-b outline-none" value={p.price} onChange={e => handleProductFieldChange(p.id, 'price', parseInt(e.target.value) || 0)} />
                         </div>
                         <div className="space-y-0.5">
@@ -3074,65 +3097,37 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                         </div>
                      </div>
 
-                     {/* 상세 편집 모드에서만 보이는 추가 필드들 */}
+                     <p className="text-[11px] text-gray-500 line-clamp-2 leading-relaxed pt-1">
+                       {stripHtmlToPlainText(p.detailContent || p.description) || '상품 설명을 입력해 주세요.'}
+                     </p>
+
+                     <div className="flex flex-wrap gap-1.5 pt-0.5">
+                       {p.inclusions?.trim() && (
+                         <span className="text-[10px] font-bold text-[#0A7E54] bg-[#ECFDF5] px-2 py-0.5 rounded-md">
+                           포함사항 등록됨
+                         </span>
+                       )}
+                       {p.exclusions?.trim() && (
+                         <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md">
+                           불포함사항 등록됨
+                         </span>
+                       )}
+                     </div>
+
+                     {/* 상세 경비 내역 편집 모드 (인라인 토글) */}
                      {editingProductId === p.id && (
                        <div className="pt-4 border-t space-y-4 animate-fade-in">
-                         <div className="grid grid-cols-2 gap-3">
-                           <div className="space-y-1">
-                             <label className="text-[10px] font-bold text-gray-400 uppercase">일정 (예: 4박 6일)</label>
-                             <input className="w-full text-xs border-b outline-none" value={p.duration} onChange={e => handleProductFieldChange(p.id, 'duration', e.target.value)} />
-                           </div>
-                           <div className="space-y-1">
-                             <label className="text-[10px] font-bold text-gray-400 uppercase">타입</label>
-                             <select className="w-full text-xs border-b outline-none bg-transparent" value={p.type} onChange={e => handleProductFieldChange(p.id, 'type', e.target.value)}>
-                               <option value="golf">골프</option>
-                               <option value="tour">관광</option>
-                               <option value="hotel">호텔&빌라</option>
-                             </select>
-                           </div>
-                         </div>
-                         <div className="space-y-1">
-                           <label className="text-[10px] font-bold text-gray-400 uppercase">상품 간단 설명</label>
-                           <textarea className="w-full text-xs border p-2 rounded outline-none h-16 resize-none" value={p.description} onChange={e => handleProductFieldChange(p.id, 'description', e.target.value)} />
-                         </div>
-
-                         {/* Detail Popup Management for Products */}
-                         <div className="pt-4 border-t border-gray-100 space-y-3">
-                             <div className="flex justify-between items-center">
-                                 <label className="text-[10px] font-bold text-gold-600 uppercase">미리보기 팝업 관리</label>
-                             </div>
-                             <textarea 
-                                 className="w-full text-xs text-gray-700 bg-gold-50/30 p-2 rounded-lg outline-none resize-none h-24 border-gold-100 focus:bg-white focus:border-gold-300 border"
-                                 value={p.detailContent || ''}
-                                 onChange={(e) => handleProductFieldChange(p.id, 'detailContent', e.target.value)}
-                                 placeholder="미리보기 팝업 상세 내용"
-                             />
-                             
-                             <div className="space-y-2">
-                                 <label className="text-[9px] font-bold text-gray-400 block">팝업 상세 이미지 (여러 장 가능)</label>
-                                 <div className="flex flex-wrap gap-2">
-                                     {p.detailImages?.map((img, imgIdx) => (
-                                         <div key={imgIdx} className="w-12 h-12 rounded-lg overflow-hidden relative group border shadow-sm">
-                                             <img src={getFreshImageUrl(img)} className="w-full h-full object-cover" alt={`Detail ${imgIdx}`} />
-                                             <button 
-                                                 onClick={() => handleProductDetailImageRemove(p.id, imgIdx)}
-                                                 className="absolute inset-0 bg-red-500/80 text-white opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-[10px] font-bold"
-                                             >
-                                                 삭제
-                                             </button>
-                                         </div>
-                                     ))}
-                                     <label className="w-12 h-12 rounded-lg border-2 border-dashed border-gray-200 flex items-center justify-center text-gray-300 hover:border-gold-400 hover:text-gold-400 transition cursor-pointer">
-                                         <span className="text-xl">+</span>
-                                         <input 
-                                             type="file" 
-                                             className="hidden" 
-                                             accept="image/*" 
-                                             onChange={(e) => handleProductDetailImageAdd(p.id, e)} 
-                                         />
-                                     </label>
-                                 </div>
-                             </div>
+                         <div className="bg-[#ECFDF5]/60 border border-[#0A7E54]/20 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                           <span className="text-[11px] font-bold text-[#0A7E54]">
+                             설명·포함/불포함·사진 삽입은 리치 에디터에서 편집하세요
+                           </span>
+                           <button
+                             type="button"
+                             onClick={() => setProductEditorModal({ mode: 'edit', product: p })}
+                             className="px-2.5 py-1 rounded-lg bg-[#0A7E54] text-white text-[11px] font-bold shrink-0 cursor-pointer hover:bg-[#086945]"
+                           >
+                             에디터 열기
+                           </button>
                          </div>
 
                          {/* 상세 일정(Itinerary) 편집기 */}
@@ -3412,18 +3407,25 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                        </div>
                      )}
 
-                     <div className="flex gap-2 pt-2">
+                     <div className="flex flex-wrap gap-1.5 pt-2 mt-auto">
+                        <button
+                          type="button"
+                          onClick={() => setProductEditorModal({ mode: 'edit', product: p })}
+                          className="flex-1 py-2 px-3 rounded-xl font-bold text-xs bg-[#0A7E54] hover:bg-[#086945] text-white transition cursor-pointer whitespace-nowrap"
+                        >
+                          ✏️ 상세·에디터 수정
+                        </button>
                         <button 
                           type="button"
                           onClick={() => setEditingProductId(editingProductId === p.id ? null : p.id)} 
-                          className={`flex-1 py-2 rounded-xl font-bold text-xs transition cursor-pointer whitespace-nowrap ${editingProductId === p.id ? 'bg-gold-500 text-white' : 'bg-gray-100 text-gray-600'}`}
+                          className={`py-2 px-3 rounded-xl font-bold text-xs transition cursor-pointer whitespace-nowrap ${editingProductId === p.id ? 'bg-gold-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
                         >
-                          {editingProductId === p.id ? '편집 완료' : '상세 편집'}
+                          {editingProductId === p.id ? '경비 닫기' : '💰 경비/일정'}
                         </button>
                         <button 
                           type="button"
                           onClick={(e) => handleDeleteProduct(p, e)} 
-                          className="px-4 py-2 bg-red-50 text-red-500 hover:bg-red-500 hover:text-white rounded-xl text-xs font-bold transition border border-red-200 cursor-pointer active:scale-95 flex items-center gap-1 whitespace-nowrap shrink-0"
+                          className="px-3 py-2 bg-red-50 text-red-500 hover:bg-red-500 hover:text-white rounded-xl text-xs font-bold transition border border-red-200 cursor-pointer active:scale-95 flex items-center gap-1 whitespace-nowrap shrink-0"
                         >
                           <span>🗑️</span> 삭제
                         </button>
@@ -8205,6 +8207,24 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
         }}
         isPreview={true}
       />
+
+      {/* 5-2b. Product Rich Text Registration / Editor Modal */}
+      {productEditorModal && (
+        <AdminProductEditorModal
+          isOpen={Boolean(productEditorModal)}
+          mode={productEditorModal.mode}
+          initialProduct={productEditorModal.product}
+          onSave={handleSaveProductFromModal}
+          onClose={() => setProductEditorModal(null)}
+          onOpenImagePicker={(currentUrl, onSelect) =>
+            setImagePickerTarget({
+              label: '상품 대표 이미지 선택',
+              currentUrl,
+              onSelect,
+            })
+          }
+        />
+      )}
 
       {/* 5-3. Verified Preset Image Picker Modal */}
       {imagePickerTarget && (

@@ -1688,6 +1688,7 @@ const App: React.FC = () => {
                   category={selectedCategory}
                   products={getFilteredProducts()}
                   onProductClick={handleProductClick}
+                  onProductPreview={(product) => setDetailProduct(product)}
                   onBack={handleBackOneStep}
                   isLoggedIn={!!user}
                   onReqLogin={() => { setShowAuthModal(true); setAuthMode('login'); }}

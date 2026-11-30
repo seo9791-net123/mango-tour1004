@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Product } from '../types';
 import { getFreshImageUrl } from '../utils/imageUtils';
+import { stripHtmlToPlainText } from '../utils/richTextUtils';
 
 interface Props {
   products: Product[];
@@ -11,7 +12,7 @@ interface Props {
 const DEFAULT_FALLBACK_IMAGE = '/images/products/hcm-golf-day.jpg';
 
 const extractCoreTag = (product: Product): string => {
-  const combined = `${product.title} ${product.description}`;
+  const combined = `${product.title} ${stripHtmlToPlainText(product.description)}`;
   if (/블러프|오션|링크스|해변/.test(combined)) return '오션 링크스 골프';
   if (/야간|나이트/.test(combined)) return '야간 라운딩';
   if (/풀빌라/.test(combined)) return '프라이빗 풀빌라';
@@ -26,7 +27,7 @@ const extractCoreTag = (product: Product): string => {
 
 const scoreProduct = (product: Product, index: number): number => {
   let score = 0;
-  const text = `${product.title} ${product.description}`;
+  const text = `${product.title} ${stripHtmlToPlainText(product.description)}`;
 
   // Golf & luxury focus
   if (product.type === 'golf') score += 40;

@@ -37,6 +37,8 @@ export interface Product {
   itinerary?: Array<{ day: number; activities: string[] }>;
   detailImages?: string[];
   detailContent?: string;
+  inclusions?: string; // 포함 사항
+  exclusions?: string; // 불포함 사항
   costItems?: ProductCostBreakdownItem[]; // 여행 경비 내역 (Estimated Cost) 항목 및 금액
 }
 

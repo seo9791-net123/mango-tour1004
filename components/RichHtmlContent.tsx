@@ -1,0 +1,218 @@
+import React from 'react';
+import { getFreshImageUrl } from '../utils/imageUtils';
+import { hasHtmlTags, isSafeLinkUrl, isSafeMediaUrl, parseSafeStyleObject } from '../utils/richTextUtils';
+
+interface Props {
+  content?: string;
+  className?: string;
+}
+
+const renderDomNode = (node: ChildNode, key: string | number): React.ReactNode => {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.textContent;
+  }
+
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return null;
+  }
+
+  const el = node as HTMLElement;
+  const tag = el.tagName.toLowerCase();
+
+  if (['script', 'style', 'iframe', 'object', 'embed', 'svg'].includes(tag)) {
+    return null;
+  }
+
+  const children = Array.from(el.childNodes).map((child, idx) =>
+    renderDomNode(child, `${key}-${idx}`)
+  );
+
+  const styleObj = parseSafeStyleObject(el.getAttribute('style') || '') as React.CSSProperties;
+  const alignAttr = el.getAttribute('align');
+  if (alignAttr && /^(left|center|right|justify)$/i.test(alignAttr) && !styleObj.textAlign) {
+    styleObj.textAlign = alignAttr.toLowerCase() as React.CSSProperties['textAlign'];
+  }
+
+  switch (tag) {
+    case 'br':
+      return <br key={key} />;
+    case 'hr':
+      return <hr key={key} className="my-4 border-black/[0.08]" />;
+    case 'img': {
+      const rawSrc = el.getAttribute('src') || '';
+      if (!isSafeMediaUrl(rawSrc)) return null;
+      return (
+        <img
+          key={key}
+          src={getFreshImageUrl(rawSrc)}
+          alt={el.getAttribute('alt') || '상품 안내 이미지'}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          style={styleObj}
+          className="my-3 max-w-full h-auto rounded-2xl border border-black/[0.06] shadow-xs mx-auto block"
+        />
+      );
+    }
+    case 'figure':
+      return (
+        <figure key={key} style={styleObj} className="my-3.5 text-center">
+          {children}
+        </figure>
+      );
+    case 'figcaption':
+      return (
+        <figcaption key={key} style={styleObj} className="text-xs text-[#727278] mt-1.5">
+          {children}
+        </figcaption>
+      );
+    case 'h1':
+      return (
+        <h1 key={key} style={styleObj} className="text-xl sm:text-2xl font-extrabold text-gray-900 mt-4 mb-2 leading-snug">
+          {children}
+        </h1>
+      );
+    case 'h2':
+      return (
+        <h2 key={key} style={styleObj} className="text-lg sm:text-xl font-extrabold text-gray-900 mt-3.5 mb-2 leading-snug">
+          {children}
+        </h2>
+      );
+    case 'h3':
+      return (
+        <h3 key={key} style={styleObj} className="text-base sm:text-lg font-bold text-gray-900 mt-3 mb-1.5 leading-snug">
+          {children}
+        </h3>
+      );
+    case 'h4':
+      return (
+        <h4 key={key} style={styleObj} className="text-sm sm:text-base font-bold text-gray-900 mt-2.5 mb-1">
+          {children}
+        </h4>
+      );
+    case 'p':
+    case 'div':
+      return (
+        <p key={key} style={styleObj} className="my-1.5 leading-relaxed break-keep min-h-[1.2em]">
+          {children}
+        </p>
+      );
+    case 'blockquote':
+      return (
+        <blockquote
+          key={key}
+          style={styleObj}
+          className="my-3 pl-3.5 border-l-4 border-[#0A7E54]/45 text-[#3A3A3C] bg-[#ECFDF5]/40 py-2 pr-3 rounded-r-xl"
+        >
+          {children}
+        </blockquote>
+      );
+    case 'ul':
+      return (
+        <ul key={key} style={styleObj} className="list-disc pl-5 my-2 space-y-1">
+          {children}
+        </ul>
+      );
+    case 'ol':
+      return (
+        <ol key={key} style={styleObj} className="list-decimal pl-5 my-2 space-y-1">
+          {children}
+        </ol>
+      );
+    case 'li':
+      return (
+        <li key={key} style={styleObj} className="leading-relaxed">
+          {children}
+        </li>
+      );
+    case 'strong':
+    case 'b':
+      return (
+        <strong key={key} style={styleObj} className="font-bold">
+          {children}
+        </strong>
+      );
+    case 'em':
+    case 'i':
+      return (
+        <em key={key} style={styleObj} className="italic">
+          {children}
+        </em>
+      );
+    case 'u':
+      return (
+        <u key={key} style={styleObj}>
+          {children}
+        </u>
+      );
+    case 's':
+    case 'strike':
+      return (
+        <s key={key} style={styleObj}>
+          {children}
+        </s>
+      );
+    case 'a': {
+      const href = el.getAttribute('href') || '';
+      if (!isSafeLinkUrl(href)) {
+        return <span key={key}>{children}</span>;
+      }
+      return (
+        <a
+          key={key}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={styleObj}
+          className="text-[#0A7E54] underline font-semibold hover:text-[#086945]"
+        >
+          {children}
+        </a>
+      );
+    }
+    case 'font': {
+      const color = el.getAttribute('color') || undefined;
+      const mergedStyle: React.CSSProperties = {
+        ...styleObj,
+        ...(color && !/expression|javascript:|url\(/i.test(color) ? { color } : {}),
+      };
+      return (
+        <span key={key} style={mergedStyle}>
+          {children}
+        </span>
+      );
+    }
+    case 'span':
+    default:
+      return (
+        <span key={key} style={styleObj}>
+          {children}
+        </span>
+      );
+  }
+};
+
+const RichHtmlContent: React.FC<Props> = ({ content, className = '' }) => {
+  const raw = (content || '').trim();
+  if (!raw) return null;
+
+  if (!hasHtmlTags(raw) || typeof window === 'undefined' || typeof DOMParser === 'undefined') {
+    return (
+      <div className={`text-[#3A3A3C] text-sm sm:text-base leading-relaxed whitespace-pre-line font-medium break-keep ${className}`}>
+        {raw}
+      </div>
+    );
+  }
+
+  const doc = new DOMParser().parseFromString(raw, 'text/html');
+  const nodes = Array.from(doc.body.childNodes).map((child, idx) =>
+    renderDomNode(child, `root-${idx}`)
+  );
+
+  return (
+    <div className={`text-[#3A3A3C] text-sm sm:text-base leading-relaxed font-normal break-keep ${className}`}>
+      {nodes}
+    </div>
+  );
+};
+
+export default RichHtmlContent;

@@ -1,4 +1,5 @@
 import { compressImage } from "../utils/imageUtils";
+import { getSupabase, isSupabaseConfigured } from "./supabaseClient";
 
 // 인메모리 및 로컬스토리지 연동 설정
 let inMemoryCloudName: string = "";
@@ -248,3 +249,94 @@ export const uploadFile = async (
   if (onProgress) onProgress(100);
   return dataUrl;
 };
+
+export interface SupabaseEditorUploadResult {
+  url: string;
+  provider: 'supabase_storage' | 'fallback';
+  bucket?: string;
+}
+
+/**
+ * 리치 텍스트 에디터 본문 이미지 전용 Supabase Storage 업로드
+ * 1순위: 기존 Supabase Storage 공개 버킷 (VITE_SUPABASE_IMAGE_BUCKET / images / products / public / quotations)
+ * 2순위: Supabase 미설정 또는 버킷 정책 미허용 시 기존 uploadFile(Cloudinary/서버) 폴백
+ */
+export const uploadEditorImageToSupabaseStorage = async (
+  file: File,
+  onProgress?: (progress: number) => void
+): Promise<SupabaseEditorUploadResult> => {
+  if (onProgress) onProgress(10);
+
+  let uploadData: Blob | File = file;
+  if (file.type.startsWith('image/')) {
+    try {
+      uploadData = await compressImage(file, 1400, 1400, 0.82);
+    } catch (e) {
+      console.warn('Editor image compression skipped:', e);
+    }
+  }
+
+  if (onProgress) onProgress(30);
+
+  const supabase = getSupabase();
+  if (supabase && isSupabaseConfigured) {
+    const mimeType = uploadData.type || file.type || 'image/jpeg';
+    const ext =
+      mimeType === 'image/png'
+        ? 'png'
+        : mimeType === 'image/webp'
+          ? 'webp'
+          : mimeType === 'image/gif'
+            ? 'gif'
+            : 'jpg';
+
+    const dateFolder = new Date().toISOString().split('T')[0];
+    const rand = Math.random().toString(36).slice(2, 8);
+    const objectPath = `product-editor/${dateFolder}/${Date.now()}_${rand}.${ext}`;
+
+    const envBucket = ((import.meta as any).env?.VITE_SUPABASE_IMAGE_BUCKET || '').trim();
+    const candidateBuckets = Array.from(
+      new Set([envBucket, 'images', 'products', 'public', 'quotations'].filter(Boolean))
+    );
+
+    for (let i = 0; i < candidateBuckets.length; i++) {
+      const bucketName = candidateBuckets[i];
+      try {
+        if (onProgress) onProgress(45 + Math.min(35, i * 10));
+        const { error } = await supabase.storage
+          .from(bucketName)
+          .upload(objectPath, uploadData, {
+            contentType: mimeType,
+            cacheControl: '31536000',
+            upsert: false,
+          });
+
+        if (!error) {
+          const { data: publicData } = supabase.storage
+            .from(bucketName)
+            .getPublicUrl(objectPath);
+          if (publicData?.publicUrl) {
+            if (onProgress) onProgress(100);
+            return {
+              url: publicData.publicUrl,
+              provider: 'supabase_storage',
+              bucket: bucketName,
+            };
+          }
+        }
+      } catch (storageErr) {
+        console.warn(`Supabase Storage upload failed on bucket "${bucketName}":`, storageErr);
+      }
+    }
+  }
+
+  // Fallback to existing upload pipeline when Supabase Storage is unavailable/unconfigured
+  const fallbackUrl = await uploadFile(file, 'product-editor', (p) => {
+    if (onProgress) onProgress(Math.max(40, p));
+  });
+  return {
+    url: fallbackUrl,
+    provider: 'fallback',
+  };
+};
+
