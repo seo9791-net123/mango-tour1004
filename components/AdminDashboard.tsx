@@ -3106,9 +3106,20 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                         </div>
                      </div>
 
-                     <p className="text-[11px] text-gray-500 line-clamp-2 leading-relaxed pt-1">
-                       {stripHtmlToPlainText(p.detailContent || p.description) || '상품 설명을 입력해 주세요.'}
-                     </p>
+                     <button
+                       type="button"
+                       onClick={() => setProductEditorModal({ mode: 'edit', product: p })}
+                       title="클릭하여 본문·사진 에디터 열기"
+                       className="w-full text-left rounded-xl bg-gray-50 hover:bg-[#ECFDF5]/60 border border-gray-100 hover:border-[#0A7E54]/30 px-2.5 py-2 transition cursor-pointer group/desc"
+                     >
+                       <div className="flex items-center justify-between gap-1 mb-0.5">
+                         <span className="text-[10px] font-bold text-[#0A7E54]">상세 본문 · 사진</span>
+                         <span className="text-[10px] font-bold text-gray-400 group-hover/desc:text-[#0A7E54]">✏️ 에디터 열기</span>
+                       </div>
+                       <p className="text-[11px] text-gray-600 line-clamp-2 leading-relaxed">
+                         {stripHtmlToPlainText(p.detailContent || p.description) || '상품 설명 및 본문 사진을 입력해 주세요.'}
+                       </p>
+                     </button>
 
                      <div className="flex flex-wrap gap-1.5 pt-0.5">
                        {p.inclusions?.trim() && (
@@ -6061,24 +6072,30 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                                         placeholder="섹션 제목"
                                     />
                                 </div>
-                                <textarea 
-                                    className="w-full text-xs text-gray-600 bg-gray-50 p-2 rounded-lg outline-none resize-none h-16 border-transparent focus:bg-white focus:border-gold-200 border"
-                                    value={section.content}
-                                    onChange={(e) => handleSectionChange(idx, 'content', e.target.value)}
-                                    placeholder="섹션 요약 내용 (목록에 표시됨)"
-                                />
+                                <div className="space-y-1">
+                                    <label className="text-[10px] font-bold text-gray-500 block">
+                                      목록 카드 요약 글 (목록 카드에 짧게 표시됨)
+                                    </label>
+                                    <textarea 
+                                        className="w-full text-xs text-gray-600 bg-gray-50 p-2 rounded-lg outline-none resize-none h-16 border-transparent focus:bg-white focus:border-gold-200 border"
+                                        value={section.content}
+                                        onChange={(e) => handleSectionChange(idx, 'content', e.target.value)}
+                                        placeholder="섹션 요약 내용 (목록에 표시됨)"
+                                    />
+                                </div>
 
                                 {/* Detail Page Rich Editor Management */}
-                                <div className="pt-2 border-t border-gray-100 space-y-3">
+                                <div className="pt-2 border-t border-gray-100 space-y-2">
                                     <div className="flex flex-wrap justify-between items-center gap-1.5">
                                         <label className="text-[11px] font-extrabold text-[#0A7E54]">
-                                          상세 페이지 본문 (리치 에디터 · 본문 이미지 삽입 가능)
+                                          상세 보기 본문 에디터 (제목 크게 · 글자 굵게 · 본문 중간 사진 삽입)
                                         </label>
                                     </div>
                                     <RichTextEditor
-                                      value={section.detailContent || ''}
+                                      key={`section-rich-${selectedPageId}-${idx}`}
+                                      value={section.detailContent || section.content || ''}
                                       onChange={(html) => handleSectionChange(idx, 'detailContent', html)}
-                                      placeholder="글자 크기·굵기·정렬을 자유롭게 꾸미고 본문 중간에 사진을 삽입하세요. (상세보기 클릭 시 넓은 전용 페이지에 표시됩니다)"
+                                      placeholder="[제목 크게], [글자 굵게], [본문 중간에 사진 삽입] 버튼으로 글과 사진을 자유롭게 배치하세요. (고객 상세보기 화면에 그대로 출력됩니다)"
                                       minHeightClass="min-h-[220px]"
                                     />
                                     

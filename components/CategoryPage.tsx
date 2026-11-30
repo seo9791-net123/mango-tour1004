@@ -147,7 +147,7 @@ const CategoryPage: React.FC<Props> = ({
 
   return (
     <div className="pt-0 md:pt-3 pb-0 bg-[#F2F2F7] animate-fade-in">
-      <div className="max-w-7xl xl:max-w-[1400px] mx-auto px-0 md:px-4 min-[769px]:px-6">
+      <div className="max-w-7xl mx-auto px-0 md:px-4">
         {/* Header: BackButton + Duration Segmented Tabs + Title */}
         <div className="flex flex-col gap-3 mb-3 md:mb-5 px-3 md:px-0 pt-2.5 md:pt-0">
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">

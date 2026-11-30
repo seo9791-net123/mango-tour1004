@@ -1,5 +1,6 @@
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { Eye, Lock, Pencil, Trash2, Image as ImageIcon } from 'lucide-react';
 import { CommunityPost, User, Comment } from '../types';
 import { uploadFile } from '../services/uploadService';
@@ -387,7 +388,7 @@ const CommunityBoard: React.FC<Props> = ({
           className="sticky z-20 w-full bg-[#F2F2F7]/90 backdrop-blur-md pb-2 md:pb-3"
           style={{ top: 'var(--site-header-height, 45px)' }}
         >
-          <div className="max-w-7xl xl:max-w-[1400px] mx-auto px-0 md:px-4 min-[769px]:px-6 pt-0 md:pt-3">
+          <div className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-3">
             <section className="relative h-[140px] sm:h-[164px] md:h-[240px] lg:h-[260px] flex items-center justify-center overflow-hidden bg-black rounded-none md:rounded-[20px] shadow-none md:shadow-sm">
               <div className="absolute inset-0 z-0">
                 <img 
@@ -511,7 +512,7 @@ const CommunityBoard: React.FC<Props> = ({
       ) : null}
 
       <section className="pt-0 pb-0">
-        <div className="max-w-7xl xl:max-w-[1400px] mx-auto px-0 md:px-4 min-[769px]:px-6 space-y-2.5 md:space-y-4">
+        <div className="max-w-7xl mx-auto px-0 md:px-4 space-y-2.5 md:space-y-4">
           
           {/* Header & Category Filter Bar */}
           <div className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm p-4 sm:p-5 space-y-4">
@@ -800,9 +801,9 @@ const CommunityBoard: React.FC<Props> = ({
     </section>
 
       {/* Password Prompt Modal */}
-      {showPasswordPrompt && (
+      {showPasswordPrompt && createPortal(
         <div
-          className="fixed inset-0 bg-black/55 flex items-end md:items-center justify-center z-[60] p-0 md:p-4 backdrop-blur-sm animate-fade-in overscroll-contain"
+          className="fixed inset-0 bg-black/55 flex items-end md:items-center justify-center z-[10005] p-0 md:p-4 backdrop-blur-sm animate-fade-in overscroll-contain"
           onClick={() => setShowPasswordPrompt(null)}
         >
           <div
@@ -839,13 +840,14 @@ const CommunityBoard: React.FC<Props> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Post Detail & Edit Modal */}
-      {viewingPost && user && (
+      {viewingPost && user && createPortal(
         <div
-          className="fixed inset-0 bg-black/55 min-[769px]:bg-[#F5F7F6] flex items-end md:items-center min-[769px]:block justify-center z-50 p-0 md:p-4 min-[769px]:p-0 backdrop-blur-sm min-[769px]:backdrop-blur-none min-[769px]:overflow-y-auto animate-fade-in overscroll-contain"
+          className="fixed inset-0 bg-black/55 min-[769px]:bg-[#F5F7F6] flex items-end md:items-center min-[769px]:block justify-center z-[10000] p-0 md:p-4 min-[769px]:p-0 backdrop-blur-sm min-[769px]:backdrop-blur-none min-[769px]:overflow-y-auto animate-fade-in overscroll-contain"
           onClick={() => setViewingPost(null)}
         >
           {/* Desktop (>= 769px) Sticky Full-Screen Top Navigation Bar */}
@@ -853,7 +855,7 @@ const CommunityBoard: React.FC<Props> = ({
             className="hidden min-[769px]:block sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-black/[0.07]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="max-w-7xl mx-auto px-6 h-14 flex items-center justify-between gap-3">
+            <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <BackButton
                   onClick={() => {
@@ -884,7 +886,7 @@ const CommunityBoard: React.FC<Props> = ({
           </header>
 
           <div
-            className="bg-white w-full max-w-none md:max-w-4xl max-h-[90vh] md:h-[82vh] rounded-t-3xl md:rounded-[22px] shadow-2xl overflow-hidden flex flex-col md:flex-row animate-ios-sheet-up min-[769px]:bg-transparent min-[769px]:max-w-7xl min-[769px]:mx-auto min-[769px]:max-h-none min-[769px]:h-auto min-[769px]:rounded-none min-[769px]:shadow-none min-[769px]:overflow-visible min-[769px]:grid min-[769px]:grid-cols-12 min-[769px]:gap-6 min-[769px]:px-6 min-[769px]:py-7 min-[769px]:pb-16 min-[769px]:items-start min-[769px]:animate-none"
+            className="bg-white w-full max-w-none md:max-w-4xl max-h-[90vh] md:h-[82vh] rounded-t-3xl md:rounded-[22px] shadow-2xl overflow-hidden flex flex-col md:flex-row animate-ios-sheet-up min-[769px]:bg-transparent min-[769px]:max-w-7xl min-[769px]:mx-auto min-[769px]:max-h-none min-[769px]:h-auto min-[769px]:rounded-none min-[769px]:shadow-none min-[769px]:overflow-visible min-[769px]:grid min-[769px]:grid-cols-12 min-[769px]:gap-6 min-[769px]:px-4 min-[769px]:py-7 min-[769px]:pb-16 min-[769px]:items-start min-[769px]:animate-none"
             onClick={(e) => e.stopPropagation()}
           >
             
@@ -1294,7 +1296,8 @@ const CommunityBoard: React.FC<Props> = ({
             )}
 
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

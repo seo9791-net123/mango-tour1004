@@ -1889,7 +1889,7 @@ export const TripPlanner: React.FC<Props> = ({
         className="no-print sticky z-20 w-full bg-[#F2F2F7]/90 backdrop-blur-md pb-2 md:pb-3"
         style={{ top: 'var(--site-header-height, 45px)' }}
       >
-        <div className="max-w-7xl xl:max-w-[1400px] mx-auto px-0 md:px-4 min-[769px]:px-6 pt-0 md:pt-3 w-full">
+        <div className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-3 w-full">
           <div className="bg-[#0A7E54] text-white relative overflow-hidden rounded-none md:rounded-[20px] shadow-none md:shadow-sm">
             <div className="px-5 sm:px-6 md:px-8 py-4 sm:py-5 md:py-6 relative z-10 w-full flex flex-col justify-center">
               <div className="flex items-center justify-between gap-2 mb-2 md:mb-3">
@@ -1930,7 +1930,7 @@ export const TripPlanner: React.FC<Props> = ({
       </div>
 
       {/* Main Container */}
-      <div className={`max-w-7xl xl:max-w-[1400px] mx-auto px-0 md:px-4 min-[769px]:px-6 pt-0 pb-0 w-full ${showQuotePreviewModal ? 'print:hidden' : ''}`}>
+      <div className={`max-w-7xl mx-auto px-0 md:px-4 pt-0 pb-0 w-full ${showQuotePreviewModal ? 'print:hidden' : ''}`}>
         {isAdmin && onToggleAdminDetailedCosts && (
           <div className="mb-3 bg-amber-50 border-y border-x-0 md:border border-amber-200 rounded-none md:rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-none md:shadow-2xs">
             <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-amber-950">

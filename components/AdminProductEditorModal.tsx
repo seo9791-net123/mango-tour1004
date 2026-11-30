@@ -360,10 +360,10 @@ const AdminProductEditorModal: React.FC<Props> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-extrabold text-gray-900">
-                  2. 상품 상세 설명 (블로그형 리치 에디터)
+                  2. 상품 상세 설명 (에디터 툴바 · 본문 사진 삽입)
                 </h3>
                 <p className="text-xs text-gray-500 mt-0.5">
-                  글자 크기·굵기·정렬을 자유롭게 꾸미고, 본문 원하는 위치에 사진을 바로 업로드해 삽입하세요.
+                  [제목 크게], [글자 굵게], [본문 중간에 사진 삽입] 툴바로 본문을 작성하면 추천 상품 상세 페이지에 그대로 출력됩니다.
                 </p>
               </div>
             </div>

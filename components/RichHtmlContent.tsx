@@ -48,7 +48,7 @@ const renderDomNode = (node: ChildNode, key: string | number): React.ReactNode =
           alt={el.getAttribute('alt') || '상품 안내 이미지'}
           loading="lazy"
           referrerPolicy="no-referrer"
-          style={styleObj}
+          style={{ ...styleObj, maxWidth: '100%', height: 'auto' }}
           className="my-3 max-w-full h-auto rounded-2xl border border-black/[0.06] shadow-xs mx-auto block"
         />
       );
@@ -89,12 +89,28 @@ const renderDomNode = (node: ChildNode, key: string | number): React.ReactNode =
           {children}
         </h4>
       );
-    case 'p':
-    case 'div':
+    case 'p': {
+      const hasBlockChild = Array.from(el.children).some((child) =>
+        /^(P|DIV|H[1-4]|FIGURE|UL|OL|BLOCKQUOTE|HR)$/i.test(child.tagName)
+      );
+      if (hasBlockChild) {
+        return (
+          <div key={key} style={styleObj} className="my-1.5 leading-relaxed break-keep min-h-[1.2em]">
+            {children}
+          </div>
+        );
+      }
       return (
         <p key={key} style={styleObj} className="my-1.5 leading-relaxed break-keep min-h-[1.2em]">
           {children}
         </p>
+      );
+    }
+    case 'div':
+      return (
+        <div key={key} style={styleObj} className="my-1.5 leading-relaxed break-keep min-h-[1.2em]">
+          {children}
+        </div>
       );
     case 'blockquote':
       return (
