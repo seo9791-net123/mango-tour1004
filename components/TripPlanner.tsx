@@ -1876,7 +1876,7 @@ export const TripPlanner: React.FC<Props> = ({
   };
 
   return (
-    <div className="bg-[#F2F2F7] select-text font-sans antialiased text-[#3A3A3C] tracking-tight break-keep w-full max-w-full overflow-x-clip print:overflow-visible print:bg-white">
+    <div className="bg-[#F2F2F7] select-text font-sans antialiased text-[#3A3A3C] tracking-tight break-keep w-full max-w-full print:overflow-visible print:bg-white">
       {/* Toast Notification */}
       {copyToast && (
         <div className="no-print fixed top-20 left-1/2 -translate-x-1/2 z-[10007] bg-gray-900/90 text-white px-4 sm:px-5 py-2.5 sm:py-3 rounded-full shadow-lg text-xs sm:text-sm font-semibold flex items-center gap-2 animate-fade-in backdrop-blur-md">
@@ -1884,13 +1884,13 @@ export const TripPlanner: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Sticky Hero Header */}
-      <div
-        className="no-print sticky z-20 w-full bg-[#F2F2F7]/90 backdrop-blur-md pb-2 md:pb-3"
-        style={{ top: 'var(--site-header-height, 45px)' }}
-      >
+      {/* Hero Header (non-sticky on mobile to prevent scroll jitter) */}
+      <div className="no-print md:sticky md:top-[var(--site-header-height,53px)] md:z-20 w-full bg-[#F2F2F7] pb-2 md:pb-3">
         <div className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-3 w-full">
-          <div className="bg-[#0A7E54] text-white relative overflow-hidden rounded-none md:rounded-[20px] shadow-none md:shadow-sm">
+          <div
+            className="bg-[#0A7E54] text-white relative min-h-[152px] md:min-h-0 overflow-hidden rounded-none md:rounded-[20px] shadow-none md:shadow-sm"
+            style={{ transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
+          >
             <div className="px-5 sm:px-6 md:px-8 py-4 sm:py-5 md:py-6 relative z-10 w-full flex flex-col justify-center">
               <div className="flex items-center justify-between gap-2 mb-2 md:mb-3">
                 <BackButton 

@@ -14,15 +14,18 @@ const HotelVillaPage: React.FC<Props> = ({ content, onBack }) => {
   const [isSliderOpen, setIsSliderOpen] = useState(false);
 
   return (
-    <div className="bg-[#F2F2F7] text-[#3A3A3C] font-sans overflow-x-clip animate-fade-in">
-      {/* Sticky Compact Hero */}
-      <div
-        className="sticky z-20 w-full bg-[#F2F2F7]/90 backdrop-blur-md pb-2 md:pb-3"
-        style={{ top: 'var(--site-header-height, 45px)' }}
-      >
+    <div className="bg-[#F2F2F7] text-[#3A3A3C] font-sans">
+      {/* Compact Hero (non-sticky on mobile to prevent scroll jitter) */}
+      <div className="md:sticky md:top-[var(--site-header-height,53px)] md:z-20 w-full bg-[#F2F2F7] pb-2 md:pb-3">
         <div className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-3">
-          <section className="relative h-[140px] sm:h-[164px] md:h-[240px] lg:h-[260px] flex items-center justify-center overflow-hidden bg-black rounded-none md:rounded-[20px] shadow-none md:shadow-sm">
-            <div className="absolute inset-0 z-0">
+          <section
+            className="relative h-[220px] md:h-[240px] lg:h-[260px] flex items-center justify-center overflow-hidden bg-black rounded-none md:rounded-[20px] shadow-none md:shadow-sm"
+            style={{ transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
+          >
+            <div
+              className="absolute inset-0 z-0 bg-cover bg-center"
+              style={{ transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
+            >
               <img src={getFreshImageUrl(content.heroImage)} alt="Hero" className="w-full h-full object-cover object-center opacity-60" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/25"></div>
             </div>

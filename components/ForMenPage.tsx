@@ -11,15 +11,18 @@ interface Props {
 
 const ForMenPage: React.FC<Props> = ({ content, onBack }) => {
   return (
-    <div className="bg-[#F2F2F7] text-white font-sans overflow-x-clip animate-fade-in">
-      {/* Sticky Compact Hero */}
-      <div
-        className="sticky z-20 w-full bg-[#F2F2F7]/90 backdrop-blur-md pb-2 md:pb-3"
-        style={{ top: 'var(--site-header-height, 45px)' }}
-      >
+    <div className="bg-[#F2F2F7] text-white font-sans">
+      {/* Compact Hero (non-sticky on mobile to prevent scroll jitter) */}
+      <div className="md:sticky md:top-[var(--site-header-height,53px)] md:z-20 w-full bg-[#F2F2F7] pb-2 md:pb-3">
         <div className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-3">
-          <section className="relative h-[144px] sm:h-[164px] md:h-[240px] lg:h-[260px] flex items-center justify-center overflow-hidden bg-black rounded-none md:rounded-[20px] shadow-none md:shadow-sm">
-            <div className="absolute inset-0 z-0">
+          <section
+            className="relative h-[220px] md:h-[240px] lg:h-[260px] flex items-center justify-center overflow-hidden bg-black rounded-none md:rounded-[20px] shadow-none md:shadow-sm"
+            style={{ transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
+          >
+            <div
+              className="absolute inset-0 z-0 bg-cover bg-center"
+              style={{ transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
+            >
               <img src={getFreshImageUrl(content.heroImage)} alt="Hero" className="w-full h-full object-cover object-center opacity-50" />
               <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-[#050505]"></div>
             </div>
@@ -28,7 +31,7 @@ const ForMenPage: React.FC<Props> = ({ content, onBack }) => {
               <BackButton onClick={onBack} variant="hero" label="뒤로가기" />
             </div>
 
-            <div className="relative z-10 text-center animate-fade-in-up px-4 pt-5 sm:pt-3 md:pt-0">
+            <div className="relative z-10 text-center px-4 pt-5 sm:pt-3 md:pt-0">
                <p className="text-[10px] sm:text-xs font-semibold tracking-[0.25em] uppercase text-emerald-300 mb-1">Exclusive Nightlife</p>
                <h1 className="text-2xl xs:text-3xl md:text-5xl font-bold tracking-tight text-white drop-shadow mb-0.5 sm:mb-1 uppercase leading-tight">{content.heroTitle}</h1>
                <p className="text-[10px] sm:text-xs font-medium text-gray-300 uppercase tracking-widest">{content.heroSubtitle}</p>
