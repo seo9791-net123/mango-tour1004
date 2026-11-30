@@ -853,8 +853,8 @@ const CommunityBoard: React.FC<Props> = ({
         >
           {/* Desktop (>= 769px) Sticky Full-Screen Top Navigation Bar */}
           <header
-            className="hidden min-[769px]:block sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-black/[0.07]"
-            style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+            className="hidden min-[769px]:block sticky top-0 z-30 bg-[#ffffff] border-b border-black/[0.07]"
+            style={{ backgroundColor: '#ffffff', paddingTop: 'env(safe-area-inset-top, 0px)' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between gap-3">

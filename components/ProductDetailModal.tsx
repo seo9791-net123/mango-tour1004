@@ -100,8 +100,8 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
     >
       {/* Sticky Top Navigation Bar */}
       <header
-        className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-black/[0.07]"
-        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+        className="sticky top-0 z-30 bg-[#ffffff] border-b border-black/[0.07]"
+        style={{ backgroundColor: '#ffffff', paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
         <div className="max-w-7xl mx-auto px-3.5 sm:px-4 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">

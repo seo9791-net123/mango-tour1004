@@ -344,8 +344,8 @@ const SectionDetailModal: React.FC<Props> = ({ section, pageLabel, onClose }) =>
 
           {/* ================= PC DESKTOP (>= 768px): Full-Width Page Layout Matching Home max-w-7xl ================= */}
           <header
-            className="hidden md:block sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-black/[0.07]"
-            style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+            className="hidden md:block sticky top-0 z-30 bg-[#ffffff] border-b border-black/[0.07]"
+            style={{ backgroundColor: '#ffffff', paddingTop: 'env(safe-area-inset-top, 0px)' }}
           >
             <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">

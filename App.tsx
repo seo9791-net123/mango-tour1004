@@ -1534,8 +1534,8 @@ const App: React.FC = () => {
       >
       <header
         ref={siteHeaderRef}
-        className="fixed top-0 inset-x-0 z-[90] bg-white/85 backdrop-blur-md border-b border-black/[0.06] no-print"
-        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+        className="fixed top-0 inset-x-0 z-[90] bg-[#ffffff] border-b border-black/[0.06] no-print"
+        style={{ backgroundColor: '#ffffff', paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
         <div className="max-w-7xl mx-auto px-2 sm:px-4 py-2 sm:py-2.5 flex justify-between items-center gap-1.5 sm:gap-2">
           {/* Left: Logo & Live Ho Chi Minh Weather */}
