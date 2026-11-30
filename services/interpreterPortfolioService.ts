@@ -44,7 +44,7 @@ export interface InterpreterPortfolioStore {
   updatedAt?: string;
 }
 
-export const KAKAO_OPEN_CHAT_URL = 'https://open.kakao.com/o/gprQnKSi';
+export const KAKAO_OPEN_CHAT_URL = 'https://open.kakao.com/o/sSFSVlZi';
 export const INTERPRETER_PORTFOLIO_STORAGE_KEY = 'mango_interpreter_portfolio_v1';
 export const INTERPRETER_PORTFOLIO_UPDATED_EVENT = 'mango_interpreter_portfolio_updated';
 
@@ -206,8 +206,11 @@ const normalizeStore = (raw: any): InterpreterPortfolioStore => {
     sanitizeSafeUrl(rawProfile.portraitUrl, { allowRelative: true }) ||
     defaults.profile.portraitUrl;
 
+  const rawKakao = sanitizeSafeUrl(rawProfile.kakaoUrl);
   const safeKakao =
-    sanitizeSafeUrl(rawProfile.kakaoUrl) || defaults.profile.kakaoUrl;
+    rawKakao && !rawKakao.includes('open.kakao.com/o/gprQnKSi')
+      ? rawKakao
+      : defaults.profile.kakaoUrl;
 
   const profile: InterpreterProfile = {
     name: String(rawProfile.name || defaults.profile.name).trim() || defaults.profile.name,

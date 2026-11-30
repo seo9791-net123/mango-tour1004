@@ -1377,7 +1377,7 @@ export const INITIAL_RECOMMENDED_DISCOUNT_POPUP: RecommendedDiscountPopup = {
   discountPrice: '1,050,000원',
   benefitSummary: '전 일정 리무진 + 그린피/캐디피 포함\n5성급 리조트 2인 1실 및 조식 제공',
   deadline: '2026년 11월 30일 예약분까지',
-  link: 'https://open.kakao.com/o/gprQnKSi'
+  link: 'https://open.kakao.com/o/sSFSVlZi'
 };
 
 export const INITIAL_NOTICES: NoticeItem[] = [

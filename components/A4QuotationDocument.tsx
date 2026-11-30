@@ -429,7 +429,7 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
     text += `■ 불포함 사항: ${computedNotice.excludedText}\n`;
     text += `━━━━━━━━━━━━━━━━━━━━━\n`;
     text += `■ 담당자 연락처: ${managerContact}\n`;
-    text += `💬 카카오톡 1:1 상담: https://open.kakao.com/o/gprQnKSi\n`;
+    text += `💬 카카오톡 1:1 상담: https://open.kakao.com/o/sSFSVlZi\n`;
 
     try {
       await navigator.clipboard.writeText(text);
@@ -528,7 +528,7 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
 
             <button
               type="button"
-              onClick={() => window.open('https://open.kakao.com/o/gprQnKSi', '_blank')}
+              onClick={() => window.open('https://open.kakao.com/o/sSFSVlZi', '_blank')}
               className="col-span-3 sm:col-span-1 py-2 sm:py-2 px-3 sm:px-4 bg-[#FEE500] text-[#191919] text-xs sm:text-sm font-black rounded-xl hover:bg-[#FDD835] transition shadow-xs flex items-center justify-center gap-1 active:scale-95 cursor-pointer whitespace-nowrap"
             >
               <span>💬</span>
@@ -979,7 +979,7 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
           )}
           <div className="pt-2 border-t border-amber-200/60 mt-2 flex flex-col sm:flex-row justify-between items-start sm:items-center text-[9px] xs:text-[10px] sm:text-[11px] text-gray-500 gap-1">
             <span className="break-all">MANGO TOUR : 59 LE VAN THIEM PMH Q7, HOCHIMINH, VIETNAM</span>
-            <span className="break-all">고객센터: +84 37 720 4451 | 카카오톡: open.kakao.com/o/gprQnKSi</span>
+            <span className="break-all">고객센터: +84 37 720 4451 | 카카오톡: open.kakao.com/o/sSFSVlZi</span>
           </div>
         </div>
       </div>
@@ -1187,7 +1187,7 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
           )}
           <div style={{ borderTop: '1px solid #fde68a', marginTop: '10px', paddingTop: '8px', fontSize: '10px', color: '#6b7280', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>MANGO TOUR : 59 LE VAN THIEM PMH Q7, HOCHIMINH, VIETNAM</span>
-            <span>고객센터: +84 37 720 4451 | 카카오톡: open.kakao.com/o/gprQnKSi</span>
+            <span>고객센터: +84 37 720 4451 | 카카오톡: open.kakao.com/o/sSFSVlZi</span>
           </div>
         </div>
       </div>

@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { PageSection } from '../types';
 import SectionDetailModal from './SectionDetailModal';
+import { stripHtmlToPlainText } from '../utils/richTextUtils';
 
 interface Props {
   sections: PageSection[];
+  pageLabel?: string;
 }
 
 const getBusinessCardBadge = (title: string): string | null => {
@@ -13,7 +15,7 @@ const getBusinessCardBadge = (title: string): string | null => {
   return null;
 };
 
-const PageSectionList: React.FC<Props> = ({ sections }) => {
+const PageSectionList: React.FC<Props> = ({ sections, pageLabel }) => {
   const [selectedSection, setSelectedSection] = useState<PageSection | null>(null);
 
   // Listen for mobile bottom nav "뒤로가기" event
@@ -39,6 +41,7 @@ const PageSectionList: React.FC<Props> = ({ sections }) => {
       {sections.map((section, idx) => {
         const badgeLabel = getBusinessCardBadge(section.title);
         const isHighlightedBusinessCard = Boolean(badgeLabel);
+        const previewText = stripHtmlToPlainText(section.content || section.detailContent || '');
 
         return (
           <div
@@ -61,7 +64,7 @@ const PageSectionList: React.FC<Props> = ({ sections }) => {
               )}
             </div>
             <p className="text-[#3A3A3C] text-xs xs:text-sm sm:text-[15px] font-normal leading-relaxed mb-4 flex-grow line-clamp-3">
-              {section.content}
+              {previewText}
             </p>
             <div className="flex justify-end mt-auto pt-2.5 border-t border-black/[0.05]">
               <button
@@ -80,6 +83,7 @@ const PageSectionList: React.FC<Props> = ({ sections }) => {
       {selectedSection && (
         <SectionDetailModal 
           section={selectedSection} 
+          pageLabel={pageLabel}
           onClose={() => setSelectedSection(null)} 
         />
       )}

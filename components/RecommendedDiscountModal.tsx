@@ -46,7 +46,7 @@ export const RecommendedDiscountCard: React.FC<CardProps> = ({
   const isInternalProductLink = trimmedLink.startsWith('product:');
   const productId = isInternalProductLink ? trimmedLink.slice('product:'.length).trim() : '';
   const externalHref = !isInternalProductLink
-    ? (trimmedLink || 'https://open.kakao.com/o/gprQnKSi')
+    ? (trimmedLink || 'https://open.kakao.com/o/sSFSVlZi')
     : '';
 
   const handleDetailAction = (e?: React.MouseEvent) => {

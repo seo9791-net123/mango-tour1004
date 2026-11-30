@@ -43,7 +43,7 @@ const TourPage: React.FC<Props> = ({ content, onBack }) => {
            <p className="text-sm xs:text-base md:text-lg leading-relaxed text-[#3A3A3C] font-normal whitespace-pre-line">{content.introText}</p>
         </div>
            
-        <PageSectionList sections={content.sections} />
+        <PageSectionList sections={content.sections} pageLabel="관광" />
 
         <div className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm p-5 sm:p-6">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">

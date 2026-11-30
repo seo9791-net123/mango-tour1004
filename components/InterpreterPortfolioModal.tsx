@@ -526,7 +526,7 @@ const InterpreterPortfolioModal: React.FC<Props> = ({ isOpen, onClose }) => {
     >
       {/* Top Bar */}
       <header className="bg-white border-b border-black/[0.08] px-3 sm:px-6 py-3 sm:py-3.5 shrink-0 sticky top-0 z-20">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
           <button
             type="button"
             onClick={onClose}
@@ -579,7 +579,7 @@ const InterpreterPortfolioModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
       {/* Main Scrollable Content */}
       <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 py-5 sm:py-9 pb-28">
-        <div className="max-w-6xl mx-auto space-y-6 sm:space-y-9">
+        <div className="max-w-7xl mx-auto space-y-6 sm:space-y-9">
           {/* Admin Toolbar */}
           {isAdminEditing && (
             <div className="rounded-2xl border border-[#1E6B4B]/30 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
@@ -866,7 +866,7 @@ const InterpreterPortfolioModal: React.FC<Props> = ({ isOpen, onClose }) => {
         className="bg-white/95 backdrop-blur-md border-t border-black/[0.08] px-4 sm:px-6 py-3 shrink-0 sticky bottom-0 z-20"
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 0.75rem)' }}
       >
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
           <div className="hidden sm:block min-w-0">
             <p className="text-sm font-bold text-gray-900 truncate">
               {profile.name} ({profile.nickname}) · 한·영·베 비즈니스 통역 &amp; MC

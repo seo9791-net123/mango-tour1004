@@ -47,7 +47,7 @@ const BusinessPage: React.FC<Props> = ({ content, onBack }) => {
            </div>
         </div>
 
-        <PageSectionList sections={content.sections} />
+        <PageSectionList sections={content.sections} pageLabel="비지니스" />
 
         <div className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm p-5 sm:p-6 md:p-7">
            <div className="text-left mb-4">

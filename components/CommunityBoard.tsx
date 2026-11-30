@@ -387,7 +387,7 @@ const CommunityBoard: React.FC<Props> = ({
           className="sticky z-20 w-full bg-[#F2F2F7]/90 backdrop-blur-md pb-2 md:pb-3"
           style={{ top: 'var(--site-header-height, 45px)' }}
         >
-          <div className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-3">
+          <div className="max-w-7xl xl:max-w-[1400px] mx-auto px-0 md:px-4 min-[769px]:px-6 pt-0 md:pt-3">
             <section className="relative h-[140px] sm:h-[164px] md:h-[240px] lg:h-[260px] flex items-center justify-center overflow-hidden bg-black rounded-none md:rounded-[20px] shadow-none md:shadow-sm">
               <div className="absolute inset-0 z-0">
                 <img 
@@ -511,7 +511,7 @@ const CommunityBoard: React.FC<Props> = ({
       ) : null}
 
       <section className="pt-0 pb-0">
-        <div className="max-w-7xl mx-auto px-0 md:px-4 space-y-2.5 md:space-y-4">
+        <div className="max-w-7xl xl:max-w-[1400px] mx-auto px-0 md:px-4 min-[769px]:px-6 space-y-2.5 md:space-y-4">
           
           {/* Header & Category Filter Bar */}
           <div className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm p-4 sm:p-5 space-y-4">
@@ -702,7 +702,7 @@ const CommunityBoard: React.FC<Props> = ({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 md:gap-4 pb-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 md:gap-4 min-[769px]:gap-5 pb-4">
             {filteredPosts.map((post) => {
               const commentCount = post.comments ? post.comments.length : 0;
               const categoryText = [post.region, post.theme].filter(Boolean).join('·');
@@ -845,16 +845,57 @@ const CommunityBoard: React.FC<Props> = ({
       {/* Post Detail & Edit Modal */}
       {viewingPost && user && (
         <div
-          className="fixed inset-0 bg-black/55 flex items-end md:items-center justify-center z-50 p-0 md:p-4 backdrop-blur-sm animate-fade-in overscroll-contain"
+          className="fixed inset-0 bg-black/55 min-[769px]:bg-[#F5F7F6] flex items-end md:items-center min-[769px]:block justify-center z-50 p-0 md:p-4 min-[769px]:p-0 backdrop-blur-sm min-[769px]:backdrop-blur-none min-[769px]:overflow-y-auto animate-fade-in overscroll-contain"
           onClick={() => setViewingPost(null)}
         >
+          {/* Desktop (>= 769px) Sticky Full-Screen Top Navigation Bar */}
+          <header
+            className="hidden min-[769px]:block sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-black/[0.07]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="max-w-7xl mx-auto px-6 h-14 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <BackButton
+                  onClick={() => {
+                    if (isEditing) {
+                      cancelEdit();
+                    } else {
+                      setViewingPost(null);
+                    }
+                  }}
+                  variant="light"
+                  label={isEditing ? '편집 취소' : '뒤로가기'}
+                  className="shrink-0 border border-black/[0.08]"
+                />
+                <span className="text-sm font-bold text-gray-900 truncate">
+                  {viewingPost.title}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setViewingPost(null)}
+                aria-label="상세 페이지 닫기"
+                className="w-9 h-9 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#5A5A60] hover:text-gray-900 hover:bg-gray-200 active:scale-90 transition font-bold text-sm shrink-0 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          </header>
+
           <div
-            className="bg-white w-full max-w-none md:max-w-4xl max-h-[90vh] md:h-[82vh] rounded-t-3xl md:rounded-[22px] shadow-2xl overflow-hidden flex flex-col md:flex-row animate-ios-sheet-up"
+            className="bg-white w-full max-w-none md:max-w-4xl max-h-[90vh] md:h-[82vh] rounded-t-3xl md:rounded-[22px] shadow-2xl overflow-hidden flex flex-col md:flex-row animate-ios-sheet-up min-[769px]:bg-transparent min-[769px]:max-w-7xl min-[769px]:mx-auto min-[769px]:max-h-none min-[769px]:h-auto min-[769px]:rounded-none min-[769px]:shadow-none min-[769px]:overflow-visible min-[769px]:grid min-[769px]:grid-cols-12 min-[769px]:gap-6 min-[769px]:px-6 min-[769px]:py-7 min-[769px]:pb-16 min-[769px]:items-start min-[769px]:animate-none"
             onClick={(e) => e.stopPropagation()}
           >
             
             {/* Left/Top: Content & Image */}
-            <div className="flex-1 overflow-y-auto overscroll-contain bg-white px-5 py-5 sm:px-7 sm:py-6 md:px-9 md:py-8 scrollbar-hide">
+            <div
+              className={`flex-1 overflow-y-auto overscroll-contain bg-white px-5 py-5 sm:px-7 sm:py-6 md:px-9 md:py-8 scrollbar-hide min-[769px]:flex-none min-[769px]:overflow-visible min-[769px]:rounded-3xl min-[769px]:border min-[769px]:border-black/[0.07] min-[769px]:shadow-xs min-[769px]:p-9 ${
+                isEditing
+                  ? 'min-[769px]:col-span-12 min-[769px]:max-w-4xl min-[769px]:mx-auto min-[769px]:w-full'
+                  : 'min-[769px]:col-span-8'
+              }`}
+            >
               <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-4 md:hidden"></div>
                 <div className="flex justify-between items-start gap-3 mb-5 sm:mb-6">
                      {isEditing && editForm ? (
@@ -1201,10 +1242,10 @@ const CommunityBoard: React.FC<Props> = ({
 
             {/* Right/Bottom: Comments */}
             {!isEditing && (
-                <div className="w-full md:w-80 bg-gray-50 border-l border-gray-200 flex flex-col h-[40vh] md:h-full">
-                    <div className="p-3 border-b border-gray-200 bg-white flex justify-between items-center">
+                <div className="w-full md:w-80 bg-gray-50 min-[769px]:bg-white border-l min-[769px]:border border-gray-200 min-[769px]:border-black/[0.07] min-[769px]:rounded-3xl min-[769px]:shadow-xs min-[769px]:overflow-hidden flex flex-col h-[40vh] md:h-full min-[769px]:w-auto min-[769px]:col-span-4 min-[769px]:h-auto min-[769px]:max-h-[calc(100vh-7.5rem)] min-[769px]:sticky min-[769px]:top-20">
+                    <div className="p-3 min-[769px]:px-5 min-[769px]:py-4 border-b border-gray-200 min-[769px]:border-black/[0.06] bg-white flex justify-between items-center">
                         <h3 className="font-bold text-gray-800 text-sm md:text-base">댓글 ({viewingPost.comments.length})</h3>
-                        <button onClick={() => setViewingPost(null)} className="hidden md:block text-gray-400 hover:text-gray-600 text-lg">✕</button>
+                        <button onClick={() => setViewingPost(null)} className="hidden md:block min-[769px]:hidden text-gray-400 hover:text-gray-600 text-lg">✕</button>
                     </div>
                     
                     {/* Comment List */}

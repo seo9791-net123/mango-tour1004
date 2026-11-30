@@ -1358,7 +1358,7 @@ export const TripPlanner: React.FC<Props> = ({
     text += `━━━━━━━━━━━━━━━━━━━━━\n`;
     text += `📞 망고투어 고객센터: +84 37 720 4451\n`;
     text += `📩 온라인 견적 접수: 홈페이지 [1:1 온라인 견적 신청하기]로 즉시 접수\n`;
-    text += `💬 실시간 1:1 카카오톡 상담: https://open.kakao.com/o/gprQnKSi`;
+    text += `💬 실시간 1:1 카카오톡 상담: https://open.kakao.com/o/sSFSVlZi`;
     return text;
   };
 
@@ -1889,7 +1889,7 @@ export const TripPlanner: React.FC<Props> = ({
         className="no-print sticky z-20 w-full bg-[#F2F2F7]/90 backdrop-blur-md pb-2 md:pb-3"
         style={{ top: 'var(--site-header-height, 45px)' }}
       >
-        <div className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-3 w-full">
+        <div className="max-w-7xl xl:max-w-[1400px] mx-auto px-0 md:px-4 min-[769px]:px-6 pt-0 md:pt-3 w-full">
           <div className="bg-[#0A7E54] text-white relative overflow-hidden rounded-none md:rounded-[20px] shadow-none md:shadow-sm">
             <div className="px-5 sm:px-6 md:px-8 py-4 sm:py-5 md:py-6 relative z-10 w-full flex flex-col justify-center">
               <div className="flex items-center justify-between gap-2 mb-2 md:mb-3">
@@ -1930,7 +1930,7 @@ export const TripPlanner: React.FC<Props> = ({
       </div>
 
       {/* Main Container */}
-      <div className={`max-w-7xl mx-auto px-0 md:px-4 pt-0 pb-0 w-full ${showQuotePreviewModal ? 'print:hidden' : ''}`}>
+      <div className={`max-w-7xl xl:max-w-[1400px] mx-auto px-0 md:px-4 min-[769px]:px-6 pt-0 pb-0 w-full ${showQuotePreviewModal ? 'print:hidden' : ''}`}>
         {isAdmin && onToggleAdminDetailedCosts && (
           <div className="mb-3 bg-amber-50 border-y border-x-0 md:border border-amber-200 rounded-none md:rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-none md:shadow-2xs">
             <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-amber-950">
@@ -3204,7 +3204,7 @@ export const TripPlanner: React.FC<Props> = ({
 
                   {/* Official Inquiry Channels Footer */}
                   <div className="flex flex-col sm:flex-row justify-between items-center gap-1.5 px-1 text-[11px] md:text-xs text-[#8E8E93] font-normal w-full overflow-hidden">
-                    <div className="truncate max-w-full">카카오톡 상담: <strong className="text-[#0A7E54] font-semibold break-all">open.kakao.com/o/gprQnKSi</strong></div>
+                    <div className="truncate max-w-full">카카오톡 상담: <strong className="text-[#0A7E54] font-semibold break-all">open.kakao.com/o/sSFSVlZi</strong></div>
                     <div className="truncate max-w-full">온라인 접수: <strong className="text-[#0A7E54] font-semibold">온라인 견적 신청서로 즉시 접수</strong></div>
                   </div>
                 </div>
@@ -3630,7 +3630,7 @@ export const TripPlanner: React.FC<Props> = ({
                     <div className="p-3.5 bg-red-50 border border-red-200 rounded-2xl text-xs md:text-sm text-red-700 font-semibold space-y-2">
                       <p>⚠️ {inquiryError}</p>
                       <a
-                        href="https://open.kakao.com/o/gprQnKSi"
+                        href="https://open.kakao.com/o/sSFSVlZi"
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FEE500] text-[#191919] rounded-xl text-xs font-bold hover:bg-[#FDD835] transition"
@@ -3690,7 +3690,7 @@ export const TripPlanner: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      window.open('https://open.kakao.com/o/gprQnKSi', '_blank');
+                      window.open('https://open.kakao.com/o/sSFSVlZi', '_blank');
                     }}
                     className="w-full py-3.5 md:py-4 bg-[#FEE500] text-[#191919] font-black rounded-2xl hover:bg-[#FDD835] transition text-xs md:text-sm flex items-center justify-center gap-1.5 cursor-pointer"
                   >
@@ -3918,7 +3918,7 @@ export const TripPlanner: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    window.open('https://open.kakao.com/o/gprQnKSi', '_blank');
+                    window.open('https://open.kakao.com/o/sSFSVlZi', '_blank');
                   }}
                   className="w-full py-4 md:py-4.5 bg-[#FEE500] text-[#191919] font-black rounded-2xl hover:bg-[#FDD835] transition shadow-lg text-xs sm:text-sm md:text-base flex items-center justify-center gap-2 active:scale-95 cursor-pointer box-border"
                 >
@@ -5648,7 +5648,7 @@ export const TripPlanner: React.FC<Props> = ({
 
               <div className="flex items-center gap-2 shrink-0">
                 <a
-                  href="https://open.kakao.com/o/gprQnKSi"
+                  href="https://open.kakao.com/o/sSFSVlZi"
                   target="_blank"
                   rel="noreferrer"
                   className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-3 bg-[#FEE500] hover:bg-[#FDD835] text-[#191919] font-bold rounded-xl text-xs sm:text-sm transition active:scale-95"

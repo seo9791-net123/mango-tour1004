@@ -300,7 +300,7 @@ const Privacy: React.FC<Props> = ({ onGoHome }) => {
                 <div>
                   <span className="text-gray-400 block text-xs">카카오톡 공식 채널</span>
                   <a 
-                    href="https://open.kakao.com/o/gprQnKSi" 
+                    href="https://open.kakao.com/o/sSFSVlZi" 
                     target="_blank" 
                     rel="noreferrer" 
                     className="text-gold-700 font-bold hover:underline"

@@ -64,7 +64,7 @@ const HotelVillaPage: React.FC<Props> = ({ content, onBack }) => {
              </div>
           </div>
 
-          <PageSectionList sections={content.sections} />
+          <PageSectionList sections={content.sections} pageLabel="호텔&빌라" />
 
           <div className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm p-5 sm:p-6 md:p-7">
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">

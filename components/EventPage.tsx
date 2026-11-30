@@ -45,7 +45,7 @@ const EventPage: React.FC<Props> = ({ content, onBack }) => {
            <p className="text-sm xs:text-base md:text-lg leading-relaxed text-[#3A3A3C] font-normal whitespace-pre-line">{content.introText}</p>
         </div>
            
-        <PageSectionList sections={content.sections} />
+        <PageSectionList sections={content.sections} pageLabel="이벤트" />
 
         <div className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm p-5 sm:p-6 md:p-7">
            <div className="text-left mb-4">

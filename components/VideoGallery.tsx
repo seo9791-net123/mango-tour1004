@@ -405,7 +405,7 @@ const VideoGallery: React.FC<Props> = ({ videos, user, onUpdateVideos, onReqLogi
 
   return (
     <div className="bg-[#F2F2F7] pt-0 md:pt-3 pb-0">
-      <div className="max-w-7xl mx-auto px-0 md:px-4">
+      <div className="max-w-7xl xl:max-w-[1400px] mx-auto px-0 md:px-4 min-[769px]:px-6">
         <section className="p-4 sm:p-6 md:p-8 bg-gray-900 text-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm">
         {/* Header Section */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 sm:mb-6 gap-4">
@@ -515,7 +515,7 @@ const VideoGallery: React.FC<Props> = ({ videos, user, onUpdateVideos, onReqLogi
         </div>
 
         {/* Video Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
           {videos.filter(v => (v.category || '기타') === filterCategory).length === 0 ? (
             <div className="col-span-full py-20 text-center bg-gray-800/50 rounded-2xl text-gray-400">
                <span className="text-4xl block mb-4">📹</span>

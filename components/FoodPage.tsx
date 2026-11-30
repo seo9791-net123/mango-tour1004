@@ -42,7 +42,7 @@ const FoodPage: React.FC<Props> = ({ content, onBack }) => {
            <p className="text-sm xs:text-base md:text-lg leading-relaxed text-[#3A3A3C] font-normal whitespace-pre-line">{content.introText}</p>
         </div>
            
-        <PageSectionList sections={content.sections} />
+        <PageSectionList sections={content.sections} pageLabel="먹거리" />
 
         <div className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm p-4 sm:p-5 space-y-3.5">
            <div className="w-full relative h-[220px] xs:h-[260px] md:h-[320px] overflow-hidden rounded-2xl group">

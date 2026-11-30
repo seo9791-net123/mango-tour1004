@@ -662,7 +662,7 @@ const QuotationModal: React.FC<Props> = ({
 
           <div className="flex items-center gap-2 shrink-0">
             <a
-              href="https://open.kakao.com/o/gprQnKSi"
+              href="https://open.kakao.com/o/sSFSVlZi"
               target="_blank"
               rel="noreferrer"
               className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-3 bg-[#FEE500] hover:bg-[#FDD835] text-[#191919] font-bold rounded-xl text-xs sm:text-sm transition active:scale-95"
@@ -864,7 +864,7 @@ const QuotationModal: React.FC<Props> = ({
                   <div className="p-3.5 bg-red-50 border border-red-200 rounded-2xl text-xs md:text-sm text-red-700 font-semibold space-y-2">
                     <p>⚠️ {inquiryError}</p>
                     <a
-                      href="https://open.kakao.com/o/gprQnKSi"
+                      href="https://open.kakao.com/o/sSFSVlZi"
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FEE500] text-[#191919] rounded-xl text-xs font-bold hover:bg-[#FDD835] transition"

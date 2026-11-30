@@ -26,6 +26,7 @@ import { appAlert, appConfirm, appPrompt } from '../services/dialogService';
 import { getTravelDays, getItemPricingType, calculateCostItemTotal } from '../utils/costBreakdownUtils';
 import RecommendedDiscountModal, { RecommendedDiscountCard } from './RecommendedDiscountModal';
 import AdminProductEditorModal from './AdminProductEditorModal';
+import RichTextEditor from './RichTextEditor';
 import { stripHtmlToPlainText } from '../utils/richTextUtils';
 
 interface Props {
@@ -1437,7 +1438,15 @@ const AdminDashboard: React.FC<Props> = ({
   };
 
   const handleAddSection = () => {
-    const newSections = [...pageForm.sections, { title: '새 섹션 제목', content: '새 섹션 내용을 입력하세요.' }];
+    const newSections = [
+      ...pageForm.sections,
+      {
+        title: '새 섹션 제목',
+        content: '새 섹션 요약 내용을 입력하세요.',
+        detailContent: '',
+        detailImages: [],
+      },
+    ];
     handlePageFieldChange('sections', newSections);
   };
 
@@ -6059,21 +6068,23 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                                     placeholder="섹션 요약 내용 (목록에 표시됨)"
                                 />
 
-                                {/* Detail Popup Management */}
+                                {/* Detail Page Rich Editor Management */}
                                 <div className="pt-2 border-t border-gray-100 space-y-3">
-                                    <div className="flex justify-between items-center">
-                                        <label className="text-[10px] font-bold text-gold-600 uppercase">상세 팝업 관리</label>
+                                    <div className="flex flex-wrap justify-between items-center gap-1.5">
+                                        <label className="text-[11px] font-extrabold text-[#0A7E54]">
+                                          상세 페이지 본문 (리치 에디터 · 본문 이미지 삽입 가능)
+                                        </label>
                                     </div>
-                                    <textarea 
-                                        className="w-full text-xs text-gray-700 bg-gold-50/30 p-2 rounded-lg outline-none resize-none h-24 border-gold-100 focus:bg-white focus:border-gold-300 border"
-                                        value={section.detailContent || ''}
-                                        onChange={(e) => handleSectionChange(idx, 'detailContent', e.target.value)}
-                                        placeholder="팝업 상세 내용 (상세보기 클릭 시 표시)"
+                                    <RichTextEditor
+                                      value={section.detailContent || ''}
+                                      onChange={(html) => handleSectionChange(idx, 'detailContent', html)}
+                                      placeholder="글자 크기·굵기·정렬을 자유롭게 꾸미고 본문 중간에 사진을 삽입하세요. (상세보기 클릭 시 넓은 전용 페이지에 표시됩니다)"
+                                      minHeightClass="min-h-[220px]"
                                     />
                                     
                                     <div className="space-y-2">
                                         <div className="flex items-center justify-between gap-2">
-                                          <label className="text-[9px] font-bold text-gray-400 block">팝업 상세 이미지 (여러 장 가능)</label>
+                                          <label className="text-[10px] font-bold text-gray-500 block">상단 대표 슬라이드 이미지 (여러 장 가능)</label>
                                           <button
                                             type="button"
                                             onClick={() => setImagePickerTarget({
@@ -7494,7 +7505,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                         </select>
                         <button
                           type="button"
-                          onClick={() => handleDiscountPopupChange('link', 'https://open.kakao.com/o/gprQnKSi')}
+                          onClick={() => handleDiscountPopupChange('link', 'https://open.kakao.com/o/sSFSVlZi')}
                           className="px-3.5 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer"
                         >
                           💬 카카오톡 상담 링크 적용

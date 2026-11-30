@@ -1504,7 +1504,7 @@ const App: React.FC = () => {
         }`}
       >
       <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-black/[0.06] no-print" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
-        <div className="max-w-7xl mx-auto px-2 sm:px-4 py-2 sm:py-2.5 flex justify-between items-center gap-1.5 sm:gap-2">
+        <div className={`mx-auto px-2 sm:px-4 py-2 sm:py-2.5 flex justify-between items-center gap-1.5 sm:gap-2 ${currentPage === 'category' ? 'max-w-7xl xl:max-w-[1400px] min-[769px]:px-6' : 'max-w-7xl'}`}>
           {/* Left: Logo & Live Ho Chi Minh Weather */}
           <div className="flex items-center gap-1 min-[400px]:gap-1.5 sm:gap-2.5 min-w-0">
             <button type="button" onClick={() => navigateTo('home', null)} className="flex items-center gap-1 sm:gap-2 active:scale-95 transition-transform duration-200 shrink-0 cursor-pointer">
@@ -1700,7 +1700,7 @@ const App: React.FC = () => {
         )}
       </main>
 
-      <div className={`mt-auto w-full max-w-7xl mx-auto px-0 md:px-4 no-print ${currentPage === 'home' ? 'pt-0' : 'pt-2 md:pt-3'}`}>
+      <div className={`mt-auto w-full mx-auto px-0 md:px-4 no-print ${currentPage === 'category' ? 'max-w-7xl xl:max-w-[1400px] min-[769px]:px-6' : 'max-w-7xl'} ${currentPage === 'home' ? 'pt-0' : 'pt-2 md:pt-3'}`}>
         <footer className="bg-gray-800 text-gray-400 py-4 sm:py-5 px-3 sm:px-6 text-center text-xs rounded-none shadow-none md:shadow-md">
           <p>MANGO TOUR TRAVEL AGENCY | <span className="ml-1 font-semibold text-gray-300">+84 37 720 4451</span> | 
             <a href="https://open.kakao.com/o/sSFSVlZi" target="_blank" rel="noopener noreferrer" className="ml-1 hover:text-gold-400 transition">

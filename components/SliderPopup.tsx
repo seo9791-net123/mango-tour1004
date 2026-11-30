@@ -32,7 +32,7 @@ const SliderPopup: React.FC<Props> = ({ slides, images, initialIndex = 0, onClos
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-0 bg-black/80 backdrop-blur-md animate-fade-in overscroll-contain">
-      <div className="relative bg-white overflow-hidden shadow-2xl max-w-4xl w-full h-full md:h-auto md:rounded-[2rem] animate-scale-in">
+      <div className="relative bg-white overflow-hidden shadow-2xl max-w-4xl min-[769px]:max-w-6xl xl:max-w-7xl w-full h-full md:h-auto md:max-h-[86vh] md:rounded-[2rem] animate-scale-in">
         {/* Close Button */}
         <button 
           onClick={onClose}

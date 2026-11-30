@@ -45,7 +45,7 @@ const ForMenPage: React.FC<Props> = ({ content, onBack }) => {
                  <p className="text-sm xs:text-base md:text-lg leading-relaxed text-gray-300 font-normal whitespace-pre-line">{content.introText}</p>
                  <div className="pt-2">
                     <button 
-                      onClick={() => window.open('https://open.kakao.com/o/gprQnKSi', '_blank')}
+                      onClick={() => window.open('https://open.kakao.com/o/sSFSVlZi', '_blank', 'noopener,noreferrer')}
                       className="w-full sm:w-auto bg-[#0A7E54] hover:bg-[#086945] text-white px-6 py-3 rounded-2xl font-semibold active:scale-95 transition-all duration-200 text-xs xs:text-sm uppercase tracking-wider whitespace-nowrap cursor-pointer"
                     >
                       VIP 프라이빗 상담 신청
@@ -57,7 +57,7 @@ const ForMenPage: React.FC<Props> = ({ content, onBack }) => {
               </div>
            </div>
 
-           <PageSectionList sections={content.sections} />
+           <PageSectionList sections={content.sections} pageLabel="FOR MEN" />
 
            <div className="text-left">
               <h3 className="text-base xs:text-lg font-bold text-white uppercase tracking-wider mb-3">HCMC Night Collection</h3>

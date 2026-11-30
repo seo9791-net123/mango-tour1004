@@ -63,7 +63,7 @@ const GolfPage: React.FC<Props> = ({ content, onBack }) => {
               <p className="text-sm xs:text-base md:text-lg leading-relaxed text-[#3A3A3C] font-normal whitespace-pre-line">{content.introText}</p>
            </div>
            
-           <PageSectionList sections={content.sections} />
+           <PageSectionList sections={content.sections} pageLabel="골프" />
 
            <div className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm p-5 sm:p-6 md:p-7">
              <div className="mb-4">
@@ -108,7 +108,7 @@ const GolfPage: React.FC<Props> = ({ content, onBack }) => {
                    <li className="flex items-center gap-2"><span className="text-emerald-400 font-bold">✓</span> 단체 행사 및 대회 기획 지원</li>
                 </ul>
                 <button 
-                  onClick={() => window.open('https://open.kakao.com/o/gprQnKSi', '_blank')}
+                  onClick={() => window.open('https://open.kakao.com/o/sSFSVlZi', '_blank', 'noopener,noreferrer')}
                   className="w-full sm:w-auto bg-[#0A7E54] hover:bg-[#086945] text-white px-6 py-3 rounded-2xl font-semibold text-xs xs:text-sm active:scale-95 transition-all duration-200 whitespace-nowrap cursor-pointer"
                 >
                   골프 투어 맞춤 견적 신청
