@@ -23,6 +23,8 @@ interface Props {
   onRequireLogin?: () => Promise<boolean>;
   showDetailedCosts?: boolean;
   onToggleAdminDetailedCosts?: (show: boolean) => void;
+  prefilledPost?: { title: string; region?: string; theme?: string } | null;
+  onClearPrefill?: () => void;
 }
 
 type DinnerMenuOption = NonNullable<MasterOptionPool['dinnerOptions']>[number];
@@ -55,6 +57,8 @@ export const TripPlanner: React.FC<Props> = ({
   onRequireLogin,
   showDetailedCosts = false,
   onToggleAdminDetailedCosts,
+  prefilledPost,
+  onClearPrefill,
 }) => {
   const pool = masterOptionPool || INITIAL_MASTER_OPTION_POOL;
   const ensureMemberLoginForQuotation = async (): Promise<boolean> => {
@@ -402,6 +406,50 @@ export const TripPlanner: React.FC<Props> = ({
     setDiyDinnerSelections({});
     setActiveDinnerDay(1);
   };
+
+  useEffect(() => {
+    if (!prefilledPost) return;
+    setActivePackage(null);
+    setCustomerNotes(
+      `[참고 후기] ${prefilledPost.title}\n위 후기 일정과 동일하게 맞춤 견적 문의드립니다.`
+    );
+
+    if (prefilledPost.region) {
+      const matchedRegion = diyRegions.find(
+        (r) =>
+          r.name === prefilledPost.region ||
+          prefilledPost.region!.includes(r.name) ||
+          r.name.includes(prefilledPost.region!)
+      );
+      if (matchedRegion) {
+        const loc = matchedRegion.name;
+        setDiyLocation(loc);
+        const regionalCourses = getRegionalGolfCourses(loc).map((g) => g.name);
+        if (regionalCourses.length > 0) {
+          const courses: string[] = [];
+          for (let i = 0; i < diyRounds; i++) {
+            courses.push(regionalCourses[i % regionalCourses.length]);
+          }
+          setDiyGolfCourses(courses);
+        }
+        setDiyDinnerSelections({});
+        setActiveDinnerDay(1);
+      }
+    }
+
+    if (prefilledPost.theme) {
+      if (prefilledPost.theme.includes('골프')) {
+        setDiyActivityMode('golf');
+      } else if (
+        prefilledPost.theme.includes('자유') ||
+        prefilledPost.theme.includes('관광') ||
+        prefilledPost.theme.includes('휴양')
+      ) {
+        setDiyActivityMode('tour');
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefilledPost]);
 
   // DIY Rounds change handler
   const handleDIYRoundsChange = (newRounds: number, overrideNights?: number) => {
@@ -1919,6 +1967,34 @@ export const TripPlanner: React.FC<Props> = ({
           </div>
         )}
         
+        {prefilledPost && (
+          <div className="mb-3 bg-[#ECFDF5] border-y border-x-0 md:border border-[#10B981]/35 rounded-none md:rounded-2xl px-4 py-3 flex items-center justify-between gap-3 shadow-none md:shadow-2xs">
+            <div className="min-w-0 flex items-center gap-2.5">
+              <span className="w-7 h-7 rounded-xl bg-[#D1FAE5] text-[#065F46] flex items-center justify-center text-sm shrink-0">
+                ✈️
+              </span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-[#0A7E54]">
+                  선택한 후기 일정이 문의사항에 자동 입력되었습니다
+                </p>
+                <p className="text-xs sm:text-sm font-extrabold text-gray-900 truncate">
+                  {prefilledPost.title}
+                </p>
+              </div>
+            </div>
+            {onClearPrefill && (
+              <button
+                type="button"
+                onClick={onClearPrefill}
+                aria-label="참고 후기 배너 닫기"
+                className="text-xs font-bold text-[#065F46] hover:text-gray-900 px-2.5 py-1 rounded-lg hover:bg-[#D1FAE5]/60 transition shrink-0 cursor-pointer"
+              >
+                닫기
+              </button>
+            )}
+          </div>
+        )}
+
         {/* ================= VIEW 1: 6-STEP DIY CUSTOM TRIP BUILDER ================= */}
         {!activePackage && (
           <div>

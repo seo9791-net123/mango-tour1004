@@ -19,6 +19,7 @@ interface Props {
   heroTitle?: string;
   heroSubtitle?: string;
   onUpdateHeroImage?: (url: string) => void;
+  onInquireFromPost?: (post: CommunityPost) => void;
 }
 
 const DEFAULT_COMMUNITY_HERO = 'https://images.unsplash.com/photo-1527631746610-bca00a040d60?auto=format&fit=crop&w=1600&q=80';
@@ -32,7 +33,8 @@ const CommunityBoard: React.FC<Props> = ({
   heroImage,
   heroTitle,
   heroSubtitle,
-  onUpdateHeroImage
+  onUpdateHeroImage,
+  onInquireFromPost
 }) => {
   const isAdmin = user?.role === 'admin';
   const [isAdding, setIsAdding] = useState(false);
@@ -1112,6 +1114,24 @@ const CommunityBoard: React.FC<Props> = ({
                   </div>
                 )}
 
+                {/* Mint CTA Button: Inquire with same itinerary (directly below post content, above comments) */}
+                {!isEditing && onInquireFromPost && (
+                  <div className="mt-6 pt-5 border-t border-black/[0.06]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetPost = viewingPost;
+                        setViewingPost(null);
+                        onInquireFromPost(targetPost);
+                      }}
+                      className="w-full py-3.5 px-4 rounded-2xl bg-[#D1FAE5] hover:bg-[#A7F3D0] border border-[#10B981]/50 text-[#065F46] font-extrabold text-xs sm:text-sm transition-all duration-200 active:scale-[0.99] flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                    >
+                      <span>✈️</span>
+                      <span>이 일정과 동일하게 맞춤 견적 문의하기</span>
+                    </button>
+                  </div>
+                )}
+
                 {/* Admin Reply Input (Only for Admins) */}
                 {isAdmin && !isEditing && (
                   <div className="mt-8 pt-6 border-t border-gray-100">
@@ -1135,48 +1155,48 @@ const CommunityBoard: React.FC<Props> = ({
                 )}
                 
                 {/* Action Buttons */}
-                <div className="mt-7 pt-4 border-t border-gray-100 flex justify-end gap-2">
-                   {isEditing ? (
-                      <>
-                        <button 
-                          type="button"
-                          onClick={cancelEdit}
-                          className="px-4 py-2 bg-gray-200 text-gray-700 rounded-xl font-bold text-xs hover:bg-gray-300 whitespace-nowrap cursor-pointer"
-                        >
-                          취소
-                        </button>
-                        <button 
-                          type="button"
-                          onClick={saveEdit}
-                          disabled={isUploading}
-                          className="px-5 py-2 bg-gold-500 text-white rounded-xl font-bold text-xs hover:bg-gold-600 shadow-md disabled:opacity-50 whitespace-nowrap cursor-pointer"
-                        >
-                          {isUploading ? '저장 중...' : '저장 완료'}
-                        </button>
-                      </>
-                   ) : (
-                      (isAdmin || viewingPost.author === user.nickname || viewingPost.author === user.username) && (
-                          <>
-                             <button 
-                                type="button"
-                                onClick={startEdit}
-                                className="inline-flex items-center gap-1 text-[#0A7E54] hover:text-white hover:bg-[#0A7E54] font-bold text-xs bg-emerald-50 border border-emerald-200 px-3.5 py-2 rounded-xl transition whitespace-nowrap cursor-pointer"
-                             >
-                                 <Pencil className="w-3.5 h-3.5" />
-                                 <span>사진·글 편집</span>
-                             </button>
-                             <button 
-                                type="button"
-                                onClick={() => handleDelete(viewingPost.id)}
-                                className="inline-flex items-center gap-1 text-red-500 hover:text-white hover:bg-red-500 font-bold text-xs bg-red-50 border border-red-200 px-3.5 py-2 rounded-xl transition whitespace-nowrap cursor-pointer"
-                             >
-                                 <Trash2 className="w-3.5 h-3.5" />
-                                 <span>삭제하기</span>
-                             </button>
-                          </>
-                      )
-                   )}
-                </div>
+                {(isEditing || isAdmin || viewingPost.author === user.nickname || viewingPost.author === user.username) && (
+                  <div className="mt-7 pt-4 border-t border-gray-100 flex justify-end gap-2">
+                     {isEditing ? (
+                        <>
+                          <button 
+                            type="button"
+                            onClick={cancelEdit}
+                            className="px-4 py-2 bg-gray-200 text-gray-700 rounded-xl font-bold text-xs hover:bg-gray-300 whitespace-nowrap cursor-pointer"
+                          >
+                            취소
+                          </button>
+                          <button 
+                            type="button"
+                            onClick={saveEdit}
+                            disabled={isUploading}
+                            className="px-5 py-2 bg-gold-500 text-white rounded-xl font-bold text-xs hover:bg-gold-600 shadow-md disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                          >
+                            {isUploading ? '저장 중...' : '저장 완료'}
+                          </button>
+                        </>
+                     ) : (
+                        <>
+                           <button 
+                              type="button"
+                              onClick={startEdit}
+                              className="inline-flex items-center gap-1 text-[#0A7E54] hover:text-white hover:bg-[#0A7E54] font-bold text-xs bg-emerald-50 border border-emerald-200 px-3.5 py-2 rounded-xl transition whitespace-nowrap cursor-pointer"
+                           >
+                               <Pencil className="w-3.5 h-3.5" />
+                               <span>사진·글 편집</span>
+                           </button>
+                           <button 
+                              type="button"
+                              onClick={() => handleDelete(viewingPost.id)}
+                              className="inline-flex items-center gap-1 text-red-500 hover:text-white hover:bg-red-500 font-bold text-xs bg-red-50 border border-red-200 px-3.5 py-2 rounded-xl transition whitespace-nowrap cursor-pointer"
+                           >
+                               <Trash2 className="w-3.5 h-3.5" />
+                               <span>삭제하기</span>
+                           </button>
+                        </>
+                     )}
+                  </div>
+                )}
             </div>
 
             {/* Right/Bottom: Comments */}

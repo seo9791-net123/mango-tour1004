@@ -85,6 +85,15 @@ const TabIcon: React.FC<{ id: string; active: boolean }> = ({ id, active }) => {
         </svg>
       );
 
+    case 'kakao':
+      return (
+        <span className="inline-flex items-center justify-center w-[36px] h-[28px] rounded-[10px] bg-[#FEE500] text-[#191919] shadow-xs border border-black/[0.06] group-hover:bg-[#F5DC00] transition-colors">
+          <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 3C6.48 3 2 6.58 2 11c0 2.84 1.88 5.33 4.71 6.73l-.96 3.55c-.08.3.26.54.52.37l4.2-2.77c.5.08 1.01.12 1.53.12 5.52 0 10-3.58 10-8s-4.48-8-10-8Z" />
+          </svg>
+        </span>
+      );
+
     case 'back':
     default:
       return (
@@ -116,12 +125,18 @@ const BottomNav: React.FC<Props> = ({
   onNavigate,
   onBack,
 }) => {
-  const navItems = [
+  const navItems: Array<{
+    id: string;
+    label: string;
+    category?: string;
+    isCenter?: boolean;
+    href?: string;
+  }> = [
     { id: 'home', label: '홈' },
     { id: 'recommended', label: '추천상품', category: '추천 상품' },
     { id: 'custom', label: '나만의 여행', category: '여행 만들기', isCenter: true },
     { id: 'community', label: '커뮤니티', category: '커뮤니티' },
-    { id: 'back', label: '뒤로가기' },
+    { id: 'kakao', label: '카톡상담', href: 'https://open.kakao.com/o/sSFSVlZi' },
   ];
 
   const handleItemClick = (item: typeof navItems[number]) => {
@@ -150,7 +165,7 @@ const BottomNav: React.FC<Props> = ({
         {navItems.map((item) => {
           const isActive = item.id === 'home'
             ? currentPage === 'home'
-            : item.id === 'back'
+            : item.id === 'kakao'
               ? false
               : currentPage === 'category' && selectedCategory === item.category;
 
@@ -175,6 +190,26 @@ const BottomNav: React.FC<Props> = ({
                   {item.label}
                 </span>
               </button>
+            );
+          }
+
+          if (item.href) {
+            return (
+              <a
+                key={item.id}
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="카카오톡 1:1 상담 새 창으로 열기"
+                className="group relative flex flex-col items-center justify-end h-full min-h-[44px] pt-1.5 cursor-pointer active:scale-95 transition-all duration-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#191919]/40"
+              >
+                <span className="relative flex items-center justify-center h-[28px]">
+                  <TabIcon id={item.id} active={false} />
+                </span>
+                <span className="text-[11px] mt-1 tracking-tight leading-none whitespace-nowrap shrink-0 font-bold text-[#191919]">
+                  {item.label}
+                </span>
+              </a>
             );
           }
 

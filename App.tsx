@@ -3,6 +3,10 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import HeroSlider from './components/HeroSlider';
 import NoticeBar from './components/NoticeBar';
 import IconMenu from './components/IconMenu';
+import HomeFeaturedProducts from './components/HomeFeaturedProducts';
+import HomeFeaturedReviews from './components/HomeFeaturedReviews';
+import HomePostDetailModal from './components/HomePostDetailModal';
+import ProductDetailModal from './components/ProductDetailModal';
 import VideoGallery from './components/VideoGallery';
 import CommunityBoard from './components/CommunityBoard';
 import ChatRoom from './components/ChatRoom';
@@ -25,7 +29,7 @@ import Terms from './components/Terms';
 import SplashScreen from './components/SplashScreen';
 import VietnamWeatherBadge from './components/VietnamWeatherBadge';
 import { INITIAL_PRODUCTS, INITIAL_VIDEOS, INITIAL_POSTS, HERO_IMAGES, SUB_MENU_ITEMS, INITIAL_PAGE_CONTENTS, INITIAL_POPUP, INITIAL_RECOMMENDED_DISCOUNT_POPUP, INITIAL_NOTICES, INITIAL_CUSTOM_PACKAGES, INITIAL_MASTER_OPTION_POOL } from './constants';
-import { User, Product, VideoItem, CommunityPost, PageContent, MenuItem, PopupNotification, RecommendedDiscountPopup, NoticeItem, CustomTripPackage, MasterOptionPool, ChatMessage, QuotationVisibilitySettings } from './types';
+import { User, Product, VideoItem, CommunityPost, Comment as PostComment, PageContent, MenuItem, PopupNotification, RecommendedDiscountPopup, NoticeItem, CustomTripPackage, MasterOptionPool, ChatMessage, QuotationVisibilitySettings } from './types';
 import { supabaseService } from './services/supabaseService';
 import { updateSupabaseCredentials, clearAdminSessionToken, isSupabaseConfigured } from './services/supabaseClient';
 import { setCloudinaryConfig, getCloudinaryConfig } from './services/uploadService';
@@ -1170,6 +1174,10 @@ const App: React.FC = () => {
   }, [users]);
 
   const [selectedProduct, setSelectedProduct] = useState<Product | undefined>(undefined);
+  const [detailProduct, setDetailProduct] = useState<Product | null>(null);
+  const [viewingHomePostId, setViewingHomePostId] = useState<string | null>(null);
+  const [likedHomePostIds, setLikedHomePostIds] = useState<Record<string, boolean>>({});
+  const [plannerPrefillPost, setPlannerPrefillPost] = useState<{ title: string; region?: string; theme?: string } | null>(null);
 
   const refreshUsers = useCallback(async (): Promise<User[] | null> => {
     try {
@@ -1424,6 +1432,46 @@ const App: React.FC = () => {
     navigateTo('category', label);
   };
 
+  const viewingHomePost = viewingHomePostId
+    ? posts.find((p) => p.id === viewingHomePostId) || null
+    : null;
+
+  const handleSelectHomePost = (post: CommunityPost) => {
+    const updated = posts.map((p) =>
+      p.id === post.id ? { ...p, views: (p.views ?? 0) + 1 } : p
+    );
+    handleUpdatePosts(updated);
+    setViewingHomePostId(post.id);
+  };
+
+  const handleToggleHomePostLike = (post: CommunityPost) => {
+    const currentlyLiked = Boolean(likedHomePostIds[post.id]);
+    const nextLikes = Math.max(0, (post.likes ?? 0) + (currentlyLiked ? -1 : 1));
+    setLikedHomePostIds((prev) => ({ ...prev, [post.id]: !currentlyLiked }));
+    const updated = posts.map((p) =>
+      p.id === post.id ? { ...p, likes: nextLikes } : p
+    );
+    handleUpdatePosts(updated);
+  };
+
+  const handleAddHomePostComment = (post: CommunityPost, comment: PostComment) => {
+    const updated = posts.map((p) =>
+      p.id === post.id ? { ...p, comments: [...(p.comments || []), comment] } : p
+    );
+    handleUpdatePosts(updated);
+  };
+
+  const handleInquireFromPost = (post: CommunityPost) => {
+    setPlannerPrefillPost({
+      title: post.title,
+      region: post.region,
+      theme: post.theme,
+    });
+    setViewingHomePostId(null);
+    navigateTo('category', '여행 만들기');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const getFilteredProducts = () => {
     if (!selectedCategory) return [];
     if (selectedCategory === '추천 상품') return products;
@@ -1561,7 +1609,7 @@ const App: React.FC = () => {
         ) : (
           <>
             {currentPage === 'home' && (
-              <div className="flex-1 flex flex-col justify-center gap-2.5 md:gap-4 pt-0 pb-2.5 md:py-4">
+              <div className="flex-1 flex flex-col justify-start gap-2.5 md:gap-4 pt-0 pb-2.5 md:py-4">
                 <HeroSlider 
                   images={heroImages} 
                   onActionClick={() => handleMenuClick('여행 만들기')} 
@@ -1570,6 +1618,16 @@ const App: React.FC = () => {
                   <NoticeBar notices={notices} />
                 )}
                 <IconMenu items={menuItems} onItemClick={handleMenuClick} />
+                <HomeFeaturedProducts
+                  products={products}
+                  onProductSelect={(product) => setDetailProduct(product)}
+                  onViewAllClick={() => handleMenuClick('추천 상품')}
+                />
+                <HomeFeaturedReviews
+                  posts={posts}
+                  onSelectPost={handleSelectHomePost}
+                  onViewAllClick={() => handleMenuClick('커뮤니티')}
+                />
               </div>
             )}
 
@@ -1583,6 +1641,7 @@ const App: React.FC = () => {
                   onUpdatePosts={handleUpdatePosts}
                   onReqLogin={() => { setShowAuthModal(true); setAuthMode('login'); }}
                   onBack={handleBackOneStep}
+                  onInquireFromPost={handleInquireFromPost}
                   heroImage={(pageContents['community'] || INITIAL_PAGE_CONTENTS['community'])?.heroImage}
                   heroTitle={(pageContents['community'] || INITIAL_PAGE_CONTENTS['community'])?.heroTitle}
                   heroSubtitle={(pageContents['community'] || INITIAL_PAGE_CONTENTS['community'])?.heroSubtitle}
@@ -1607,6 +1666,8 @@ const App: React.FC = () => {
                   onRequireLogin={requireMemberLoginForQuotation}
                   showDetailedCosts={effectiveShowDetailedCosts}
                   onToggleAdminDetailedCosts={isAdmin ? handleToggleAdminDetailedCosts : undefined}
+                  prefilledPost={plannerPrefillPost}
+                  onClearPrefill={() => setPlannerPrefillPost(null)}
                 />
               ) : selectedCategory === '호텔&빌라' ? (
                 <HotelVillaPage content={pageContents['hotel']} onBack={handleBackOneStep} />
@@ -1641,7 +1702,7 @@ const App: React.FC = () => {
       <div className={`mt-auto w-full max-w-7xl mx-auto px-0 md:px-4 no-print ${currentPage === 'home' ? 'pt-0' : 'pt-2 md:pt-3'}`}>
         <footer className="bg-gray-800 text-gray-400 py-4 sm:py-5 px-3 sm:px-6 text-center text-xs rounded-none shadow-none md:shadow-md">
           <p>MANGO TOUR TRAVEL AGENCY | <span className="ml-1 font-semibold text-gray-300">+84 37 720 4451</span> | 
-            <a href="https://open.kakao.com/o/gprQnKSi" target="_blank" rel="noreferrer" className="ml-1 hover:text-gold-400 transition">
+            <a href="https://open.kakao.com/o/sSFSVlZi" target="_blank" rel="noopener noreferrer" className="ml-1 hover:text-gold-400 transition">
               Kakao: <span className="font-bold">MANGO TOUR</span>
             </a>
           </p>
@@ -1687,29 +1748,22 @@ const App: React.FC = () => {
         onResetUnread={() => setUnreadChatCount(0)}
       />
 
-      {/* Desktop Floating Chat Trigger (Aligned inside max-w-7xl container right edge) */}
+      {/* Floating Kakao 1:1 Consultation Trigger (PC only, aligned inside max-w-7xl container right edge) */}
       {!isChatOpen && (
         <div className="hidden md:block fixed inset-x-0 bottom-6 z-[9990] pointer-events-none no-print">
           <div className="max-w-7xl mx-auto px-4 flex justify-end items-center">
-            <button
-              type="button"
-              onClick={() => {
-                setIsChatOpen(true);
-                setUnreadChatCount(0);
-                setIncomingChatToast(null);
-              }}
-              className="pointer-events-auto relative flex items-center gap-2 px-5 py-3.5 bg-[#0A7E54] hover:bg-[#086945] text-white rounded-full shadow-lg font-bold text-xs sm:text-sm transition-all duration-200 active:scale-95 hover:scale-[1.03] group cursor-pointer"
+            <a
+              href="https://open.kakao.com/o/sSFSVlZi"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="카카오톡 1:1 상담 새 창으로 열기"
+              className="pointer-events-auto relative flex items-center gap-1.5 sm:gap-2 px-3.5 py-2.5 md:px-5 md:py-3.5 bg-[#FEE500] hover:bg-[#F5DC00] text-[#191919] rounded-full shadow-lg border border-black/[0.08] font-extrabold text-xs sm:text-sm transition-all duration-200 active:scale-95 hover:scale-[1.03] cursor-pointer whitespace-nowrap"
             >
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 3C6.48 3 2 6.58 2 11c0 2.84 1.88 5.33 4.71 6.73l-.96 3.55c-.08.3.26.54.52.37l4.2-2.77c.5.08 1.01.12 1.53.12 5.52 0 10-3.58 10-8s-4.48-8-10-8Z" />
               </svg>
-              <span>실시간 채팅</span>
-              {unreadChatCount > 0 && (
-                <span className="flex items-center gap-1 bg-red-500 text-white text-[11px] font-bold px-2 py-0.5 rounded-full shadow-sm ring-2 ring-white tabular-nums">
-                  {unreadChatCount > 9 ? '9+' : unreadChatCount}
-                </span>
-              )}
-            </button>
+              <span>카카오톡 1:1 상담</span>
+            </a>
           </div>
         </div>
       )}
@@ -1773,6 +1827,30 @@ const App: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {detailProduct && (
+        <ProductDetailModal
+          product={detailProduct}
+          onClose={() => setDetailProduct(null)}
+          onOpenQuotation={(id) => void handleProductClick(id)}
+        />
+      )}
+
+      {viewingHomePost && (
+        <HomePostDetailModal
+          post={viewingHomePost}
+          user={user}
+          isLiked={Boolean(likedHomePostIds[viewingHomePost.id])}
+          onToggleLike={handleToggleHomePostLike}
+          onAddComment={handleAddHomePostComment}
+          onInquireSimilarTrip={handleInquireFromPost}
+          onReqLogin={() => {
+            setShowAuthModal(true);
+            setAuthMode('login');
+          }}
+          onClose={() => setViewingHomePostId(null)}
+        />
       )}
 
       {selectedProduct && (
