@@ -3,15 +3,14 @@ import React, { useState, useEffect } from 'react';
 import { PageContent } from '../types';
 import SliderPopup from './SliderPopup';
 import PageSectionList from './PageSectionList';
-import BackButton from './BackButton';
 import { getFreshImageUrl } from '../utils/imageUtils';
 
 interface Props {
   content: PageContent;
-  onBack: () => void;
+  onBack?: () => void;
 }
 
-const GolfPage: React.FC<Props> = ({ content, onBack }) => {
+const GolfPage: React.FC<Props> = ({ content }) => {
   const [isSliderOpen, setIsSliderOpen] = useState(false);
 
   useEffect(() => {
@@ -28,8 +27,8 @@ const GolfPage: React.FC<Props> = ({ content, onBack }) => {
 
   return (
     <div className="bg-[#F2F2F7] text-[#3A3A3C] font-sans">
-      {/* Compact Hero (non-sticky on mobile to prevent scroll jitter) */}
-      <div className="md:sticky md:top-[var(--site-header-height,53px)] md:z-20 w-full bg-[#F2F2F7] pb-2 md:pb-3">
+      {/* Compact Hero */}
+      <div className="w-full bg-[#F2F2F7] pb-2 md:pb-3">
         <div className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-3">
           <section
             className="relative h-[220px] md:h-[240px] lg:h-[260px] flex items-center justify-center overflow-hidden bg-black rounded-none md:rounded-[20px] shadow-none md:shadow-sm"
@@ -42,12 +41,8 @@ const GolfPage: React.FC<Props> = ({ content, onBack }) => {
               <img src={getFreshImageUrl(content.heroImage)} alt="Hero" className="w-full h-full object-cover object-center opacity-60" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/25"></div>
             </div>
-            
-            <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-50">
-              <BackButton onClick={isSliderOpen ? () => setIsSliderOpen(false) : onBack} variant="hero" label={isSliderOpen ? '닫기' : '뒤로가기'} />
-            </div>
 
-            <div className="relative z-10 text-center px-4 pt-5 sm:pt-3 md:pt-0">
+            <div className="relative z-10 text-center px-4">
                <p className="text-[10px] sm:text-xs font-semibold tracking-[0.2em] uppercase text-emerald-300 mb-1">{content.heroSubtitle}</p>
                <h1 className="text-xl xs:text-2xl md:text-4xl font-bold tracking-tight text-white drop-shadow mb-1.5 uppercase leading-tight">{content.heroTitle}</h1>
                <div className="flex justify-center gap-1.5">

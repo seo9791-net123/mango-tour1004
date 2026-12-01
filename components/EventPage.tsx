@@ -1,21 +1,20 @@
 import React from 'react';
 import { PageContent } from '../types';
 import PageSectionList from './PageSectionList';
-import BackButton from './BackButton';
 import { getFreshImageUrl } from '../utils/imageUtils';
 
 interface Props {
   content: PageContent;
-  onBack: () => void;
+  onBack?: () => void;
   isLoggedIn?: boolean;
   onReqLogin?: () => void;
 }
 
-const EventPage: React.FC<Props> = ({ content, onBack }) => {
+const EventPage: React.FC<Props> = ({ content }) => {
   return (
     <div className="bg-[#F2F2F7] text-[#3A3A3C] font-sans">
-      {/* Compact Hero (non-sticky on mobile to prevent scroll jitter) */}
-      <div className="md:sticky md:top-[var(--site-header-height,53px)] md:z-20 w-full bg-[#F2F2F7] pb-2 md:pb-3">
+      {/* Compact Hero */}
+      <div className="w-full bg-[#F2F2F7] pb-2 md:pb-3">
         <div className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-3">
           <section
             className="relative h-[220px] md:h-[240px] lg:h-[260px] flex items-center justify-center overflow-hidden bg-black rounded-none md:rounded-[20px] shadow-none md:shadow-sm"
@@ -28,12 +27,8 @@ const EventPage: React.FC<Props> = ({ content, onBack }) => {
               <img src={getFreshImageUrl(content.heroImage)} alt="Hero" className="w-full h-full object-cover object-center opacity-60" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/25"></div>
             </div>
-            
-            <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-50">
-              <BackButton onClick={onBack} variant="hero" label="뒤로가기" />
-            </div>
 
-            <div className="relative z-10 text-center px-4 pt-5 sm:pt-3 md:pt-0">
+            <div className="relative z-10 text-center px-4">
                <h1 className="text-xl xs:text-2xl sm:text-3xl md:text-5xl font-bold text-white mb-0.5 sm:mb-1 uppercase drop-shadow tracking-tight">{content.heroTitle}</h1>
                <p className="text-[10px] xs:text-[11px] md:text-sm text-emerald-300 font-semibold tracking-widest">{content.heroSubtitle}</p>
                <div className="mt-2 inline-block px-3 py-0.5 bg-[#0A7E54] text-white rounded-full text-[10px] font-semibold tracking-wider uppercase">LIMITED OFFERS</div>

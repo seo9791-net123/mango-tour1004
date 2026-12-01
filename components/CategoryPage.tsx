@@ -2,7 +2,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Product, PageSection, RecommendedDiscountPopup } from '../types';
 import SectionDetailModal from './SectionDetailModal';
-import BackButton from './BackButton';
 import { getFreshImageUrl } from '../utils/imageUtils';
 import { stripHtmlToPlainText } from '../utils/richTextUtils';
 import { appConfirm } from '../services/dialogService';
@@ -16,7 +15,7 @@ interface Props {
   products: Product[];
   onProductClick: (id: string) => void;
   onProductPreview?: (product: Product) => void;
-  onBack: () => void;
+  onBack?: () => void;
   isLoggedIn?: boolean;
   onReqLogin?: () => void;
   recommendedDiscountPopup?: RecommendedDiscountPopup;
@@ -70,7 +69,6 @@ const CategoryPage: React.FC<Props> = ({
   products,
   onProductClick,
   onProductPreview,
-  onBack,
   isLoggedIn,
   onReqLogin,
   recommendedDiscountPopup
@@ -148,16 +146,9 @@ const CategoryPage: React.FC<Props> = ({
   return (
     <div className="pt-0 md:pt-3 pb-0 bg-[#F2F2F7]">
       <div className="max-w-7xl mx-auto px-0 md:px-4">
-        {/* Header: BackButton + Duration Segmented Tabs + Title */}
+        {/* Header: Duration Segmented Tabs + Title */}
         <div className="flex flex-col gap-3 mb-3 md:mb-5 px-3 md:px-0 pt-2.5 md:pt-0">
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <BackButton
-              onClick={selectedDetail ? () => setSelectedDetail(null) : onBack}
-              variant="light"
-              label={selectedDetail ? '목록으로' : '뒤로가기'}
-              className="shrink-0"
-            />
-
             {isRecommendedCategory ? (
               <div
                 role="tablist"

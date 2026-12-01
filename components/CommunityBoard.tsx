@@ -86,27 +86,6 @@ const CommunityBoard: React.FC<Props> = ({
     );
   }, [posts, selectedFilter]);
 
-  // Handle internal step-by-step back
-  const handleTopBack = () => {
-    if (isEditing) {
-      setIsEditing(false);
-      return;
-    }
-    if (viewingPost) {
-      setViewingPost(null);
-      return;
-    }
-    if (isAdding) {
-      setIsAdding(false);
-      return;
-    }
-    if (showPasswordPrompt) {
-      setShowPasswordPrompt(null);
-      return;
-    }
-    onBack?.();
-  };
-
   // Listen for mobile bottom nav "뒤로가기" event
   useEffect(() => {
     const handleSubViewBack = (e: any) => {
@@ -382,9 +361,9 @@ const CommunityBoard: React.FC<Props> = ({
 
   return (
     <div className="bg-[#F2F2F7] text-[#3A3A3C] font-sans">
-      {/* Compact Hero (non-sticky on mobile to prevent scroll jitter) */}
+      {/* Compact Hero */}
       {onBack ? (
-        <div className="md:sticky md:top-[var(--site-header-height,53px)] md:z-20 w-full bg-[#F2F2F7] pb-2 md:pb-3">
+        <div className="w-full bg-[#F2F2F7] pb-2 md:pb-3">
           <div className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-3">
             <section
               className="relative h-[220px] md:h-[240px] lg:h-[260px] flex items-center justify-center overflow-hidden bg-black rounded-none md:rounded-[20px] shadow-none md:shadow-sm"
@@ -402,10 +381,6 @@ const CommunityBoard: React.FC<Props> = ({
                   className="w-full h-full object-cover object-center opacity-60" 
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/25"></div>
-              </div>
-              
-              <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-50">
-                <BackButton onClick={handleTopBack} variant="hero" label={viewingPost || isAdding ? '목록으로' : '뒤로가기'} />
               </div>
 
               {isAdmin && onUpdateHeroImage && (
@@ -426,7 +401,7 @@ const CommunityBoard: React.FC<Props> = ({
                 </button>
               )}
 
-              <div className="relative z-10 text-center px-4 pt-4 sm:pt-2 md:pt-0">
+              <div className="relative z-10 text-center px-4">
                 <h1 className="text-xl xs:text-2xl sm:text-3xl md:text-4xl font-bold text-white drop-shadow mb-0.5 sm:mb-1 uppercase tracking-tight break-keep">
                   {heroTitle || '커뮤니티 & 여행 후기'}
                 </h1>

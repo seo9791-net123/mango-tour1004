@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import { VideoItem, User } from '../types';
 import { uploadFile } from '../services/uploadService';
 import { classifyVideoCategory } from '../services/geminiService';
-import BackButton from './BackButton';
 import { supabaseService } from '../services/supabaseService';
 import { getFreshImageUrl } from '../utils/imageUtils';
 
@@ -107,7 +106,7 @@ const extractFrameThumbnail = (file: File): Promise<string | null> => {
   });
 };
 
-const VideoGallery: React.FC<Props> = ({ videos, user, onUpdateVideos, onReqLogin, onBack }) => {
+const VideoGallery: React.FC<Props> = ({ videos, user, onUpdateVideos, onReqLogin }) => {
   const isAdmin = user?.role === 'admin';
   const fileInputRef = useRef<HTMLInputElement>(null);
   const editFileInputRef = useRef<HTMLInputElement>(null);
@@ -137,22 +136,6 @@ const VideoGallery: React.FC<Props> = ({ videos, user, onUpdateVideos, onReqLogi
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
-  };
-
-  const handleInternalBack = () => {
-    if (showUrlModal) {
-      setShowUrlModal(false);
-      return;
-    }
-    if (videoToDelete) {
-      setVideoToDelete(null);
-      return;
-    }
-    if (editingId) {
-      setEditingId(null);
-      return;
-    }
-    onBack?.();
   };
 
   useEffect(() => {
@@ -410,9 +393,6 @@ const VideoGallery: React.FC<Props> = ({ videos, user, onUpdateVideos, onReqLogi
         {/* Header Section */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 sm:mb-6 gap-4">
           <div className="flex items-center gap-3">
-            {onBack && (
-              <BackButton onClick={handleInternalBack} variant="dark" label={showUrlModal || videoToDelete || editingId ? '목록으로' : '뒤로가기'} />
-            )}
             <div>
               <h2 className="text-xl font-bold text-white tracking-tight">동영상</h2>
               <p className="text-gray-400 text-xs mt-1">

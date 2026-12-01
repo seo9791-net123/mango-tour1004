@@ -36,6 +36,7 @@ import { setCloudinaryConfig, getCloudinaryConfig } from './services/uploadServi
 import { debounce } from './utils/debounce';
 import { getFreshImageUrl } from './utils/imageUtils';
 import CustomDialogHost from './components/CustomDialogHost';
+import BackButton from './components/BackButton';
 import { appAlert } from './services/dialogService';
 
 const App: React.FC = () => {
@@ -1666,69 +1667,92 @@ const App: React.FC = () => {
             )}
 
             {currentPage === 'category' && selectedCategory ? (
-              selectedCategory === '동영상' ? (
-                <VideoGallery videos={videos} user={user} onUpdateVideos={handleUpdateVideos} onReqLogin={() => { setShowAuthModal(true); setAuthMode('login'); }} onBack={handleBackOneStep} />
-              ) : selectedCategory === '커뮤니티' ? (
-                <CommunityBoard
-                  posts={posts}
-                  user={user}
-                  onUpdatePosts={handleUpdatePosts}
-                  onReqLogin={() => { setShowAuthModal(true); setAuthMode('login'); }}
-                  onBack={handleBackOneStep}
-                  onInquireFromPost={handleInquireFromPost}
-                  heroImage={(pageContents['community'] || INITIAL_PAGE_CONTENTS['community'])?.heroImage}
-                  heroTitle={(pageContents['community'] || INITIAL_PAGE_CONTENTS['community'])?.heroTitle}
-                  heroSubtitle={(pageContents['community'] || INITIAL_PAGE_CONTENTS['community'])?.heroSubtitle}
-                  onUpdateHeroImage={(url) => {
-                    const base = pageContents['community'] || INITIAL_PAGE_CONTENTS['community'];
-                    handleUpdatePageContents({
-                      ...pageContents,
-                      community: { ...base, heroImage: url }
-                    });
-                  }}
-                />
-              ) : selectedCategory === '비지니스' ? (
-                <BusinessPage content={pageContents['business']} onBack={handleBackOneStep} />
-              ) : selectedCategory === '여행 만들기' ? (
-                <TripPlanner
-                  packages={customPackages}
-                  masterOptionPool={masterOptionPool}
-                  products={products}
-                  onBack={handleBackOneStep}
-                  isAdmin={isAdmin}
-                  isLoggedIn={Boolean(user)}
-                  onRequireLogin={requireMemberLoginForQuotation}
-                  showDetailedCosts={effectiveShowDetailedCosts}
-                  onToggleAdminDetailedCosts={isAdmin ? handleToggleAdminDetailedCosts : undefined}
-                  prefilledPost={plannerPrefillPost}
-                  onClearPrefill={() => setPlannerPrefillPost(null)}
-                />
-              ) : selectedCategory === '호텔&빌라' ? (
-                <HotelVillaPage content={pageContents['hotel']} onBack={handleBackOneStep} />
-              ) : selectedCategory === '골프' ? (
-                <GolfPage content={pageContents['golf']} onBack={handleBackOneStep} />
-              ) : selectedCategory === '먹거리' ? (
-                <FoodPage content={pageContents['food']} onBack={handleBackOneStep} />
-              ) : selectedCategory === '베트남 문화' ? (
-                <CulturePage content={pageContents['culture']} onBack={handleBackOneStep} />
-              ) : selectedCategory === 'FOR MEN' ? (
-                <ForMenPage content={pageContents['men']} onBack={handleBackOneStep} />
-              ) : selectedCategory === '관광' ? (
-                <TourPage content={pageContents['tour']} onBack={handleBackOneStep} />
-              ) : selectedCategory === '이벤트' ? (
-                <EventPage content={pageContents['event']} onBack={handleBackOneStep} />
-              ) : (
-                <CategoryPage
-                  category={selectedCategory}
-                  products={getFilteredProducts()}
-                  onProductClick={handleProductClick}
-                  onProductPreview={(product) => setDetailProduct(product)}
-                  onBack={handleBackOneStep}
-                  isLoggedIn={!!user}
-                  onReqLogin={() => { setShowAuthModal(true); setAuthMode('login'); }}
-                  recommendedDiscountPopup={recommendedDiscountPopup}
-                />
-              )
+              <>
+                <nav
+                  aria-label="서브 메뉴 상단 내비게이션"
+                  className="sticky z-30 w-full bg-[#ffffff] border-b border-black/[0.06] no-print"
+                  style={{ top: 'var(--site-header-height, 45px)', backgroundColor: '#ffffff' }}
+                >
+                  <div className="max-w-7xl mx-auto px-2 sm:px-4 h-11 sm:h-12 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                    <div className="flex items-center justify-start min-w-0">
+                      <BackButton
+                        onClick={handleBackOneStep}
+                        variant="light"
+                        label="뒤로가기"
+                        className="border border-black/[0.08] shadow-none"
+                      />
+                    </div>
+                    <h2 className="text-sm sm:text-[15px] font-extrabold text-gray-900 tracking-tight truncate text-center max-w-full">
+                      {selectedCategory}
+                    </h2>
+                    <div aria-hidden="true" />
+                  </div>
+                </nav>
+
+                {selectedCategory === '동영상' ? (
+                  <VideoGallery videos={videos} user={user} onUpdateVideos={handleUpdateVideos} onReqLogin={() => { setShowAuthModal(true); setAuthMode('login'); }} onBack={handleBackOneStep} />
+                ) : selectedCategory === '커뮤니티' ? (
+                  <CommunityBoard
+                    posts={posts}
+                    user={user}
+                    onUpdatePosts={handleUpdatePosts}
+                    onReqLogin={() => { setShowAuthModal(true); setAuthMode('login'); }}
+                    onBack={handleBackOneStep}
+                    onInquireFromPost={handleInquireFromPost}
+                    heroImage={(pageContents['community'] || INITIAL_PAGE_CONTENTS['community'])?.heroImage}
+                    heroTitle={(pageContents['community'] || INITIAL_PAGE_CONTENTS['community'])?.heroTitle}
+                    heroSubtitle={(pageContents['community'] || INITIAL_PAGE_CONTENTS['community'])?.heroSubtitle}
+                    onUpdateHeroImage={(url) => {
+                      const base = pageContents['community'] || INITIAL_PAGE_CONTENTS['community'];
+                      handleUpdatePageContents({
+                        ...pageContents,
+                        community: { ...base, heroImage: url }
+                      });
+                    }}
+                  />
+                ) : selectedCategory === '비지니스' ? (
+                  <BusinessPage content={pageContents['business']} onBack={handleBackOneStep} />
+                ) : selectedCategory === '여행 만들기' ? (
+                  <TripPlanner
+                    packages={customPackages}
+                    masterOptionPool={masterOptionPool}
+                    products={products}
+                    onBack={handleBackOneStep}
+                    isAdmin={isAdmin}
+                    isLoggedIn={Boolean(user)}
+                    onRequireLogin={requireMemberLoginForQuotation}
+                    showDetailedCosts={effectiveShowDetailedCosts}
+                    onToggleAdminDetailedCosts={isAdmin ? handleToggleAdminDetailedCosts : undefined}
+                    prefilledPost={plannerPrefillPost}
+                    onClearPrefill={() => setPlannerPrefillPost(null)}
+                  />
+                ) : selectedCategory === '호텔&빌라' ? (
+                  <HotelVillaPage content={pageContents['hotel']} onBack={handleBackOneStep} />
+                ) : selectedCategory === '골프' ? (
+                  <GolfPage content={pageContents['golf']} onBack={handleBackOneStep} />
+                ) : selectedCategory === '먹거리' ? (
+                  <FoodPage content={pageContents['food']} onBack={handleBackOneStep} />
+                ) : selectedCategory === '베트남 문화' ? (
+                  <CulturePage content={pageContents['culture']} onBack={handleBackOneStep} />
+                ) : selectedCategory === 'FOR MEN' ? (
+                  <ForMenPage content={pageContents['men']} onBack={handleBackOneStep} />
+                ) : selectedCategory === '관광' ? (
+                  <TourPage content={pageContents['tour']} onBack={handleBackOneStep} />
+                ) : selectedCategory === '이벤트' ? (
+                  <EventPage content={pageContents['event']} onBack={handleBackOneStep} />
+                ) : (
+                  <CategoryPage
+                    category={selectedCategory}
+                    products={getFilteredProducts()}
+                    onProductClick={handleProductClick}
+                    onProductPreview={(product) => setDetailProduct(product)}
+                    onBack={handleBackOneStep}
+                    isLoggedIn={!!user}
+                    onReqLogin={() => { setShowAuthModal(true); setAuthMode('login'); }}
+                    recommendedDiscountPopup={recommendedDiscountPopup}
+                  />
+                )}
+              </>
             ) : null}
           </>
         )}

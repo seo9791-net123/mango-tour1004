@@ -1,19 +1,18 @@
 import React from 'react';
 import { PageContent } from '../types';
 import PageSectionList from './PageSectionList';
-import BackButton from './BackButton';
 import { getFreshImageUrl } from '../utils/imageUtils';
 
 interface Props {
   content: PageContent;
-  onBack: () => void;
+  onBack?: () => void;
 }
 
-const ForMenPage: React.FC<Props> = ({ content, onBack }) => {
+const ForMenPage: React.FC<Props> = ({ content }) => {
   return (
     <div className="bg-[#F2F2F7] text-white font-sans">
-      {/* Compact Hero (non-sticky on mobile to prevent scroll jitter) */}
-      <div className="md:sticky md:top-[var(--site-header-height,53px)] md:z-20 w-full bg-[#F2F2F7] pb-2 md:pb-3">
+      {/* Compact Hero */}
+      <div className="w-full bg-[#F2F2F7] pb-2 md:pb-3">
         <div className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-3">
           <section
             className="relative h-[220px] md:h-[240px] lg:h-[260px] flex items-center justify-center overflow-hidden bg-black rounded-none md:rounded-[20px] shadow-none md:shadow-sm"
@@ -26,12 +25,8 @@ const ForMenPage: React.FC<Props> = ({ content, onBack }) => {
               <img src={getFreshImageUrl(content.heroImage)} alt="Hero" className="w-full h-full object-cover object-center opacity-50" />
               <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-[#050505]"></div>
             </div>
-            
-            <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-50">
-              <BackButton onClick={onBack} variant="hero" label="뒤로가기" />
-            </div>
 
-            <div className="relative z-10 text-center px-4 pt-5 sm:pt-3 md:pt-0">
+            <div className="relative z-10 text-center px-4">
                <p className="text-[10px] sm:text-xs font-semibold tracking-[0.25em] uppercase text-emerald-300 mb-1">Exclusive Nightlife</p>
                <h1 className="text-2xl xs:text-3xl md:text-5xl font-bold tracking-tight text-white drop-shadow mb-0.5 sm:mb-1 uppercase leading-tight">{content.heroTitle}</h1>
                <p className="text-[10px] sm:text-xs font-medium text-gray-300 uppercase tracking-widest">{content.heroSubtitle}</p>

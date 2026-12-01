@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { CustomTripPackage, PackageOptionItem, MasterOptionPool, Product } from '../types';
 import { INITIAL_MASTER_OPTION_POOL } from '../constants';
-import BackButton from './BackButton';
 import { A4QuotationDocument, CostItem, ItineraryDay, ReservationNoticeData } from './A4QuotationDocument';
 import { getFreshImageUrl, isImageIconUrl } from '../utils/imageUtils';
 import {
@@ -17,7 +16,7 @@ interface Props {
   packages?: CustomTripPackage[];
   masterOptionPool?: MasterOptionPool;
   products?: Product[];
-  onBack: () => void;
+  onBack?: () => void;
   isAdmin?: boolean;
   isLoggedIn?: boolean;
   onRequireLogin?: () => Promise<boolean>;
@@ -51,7 +50,6 @@ const REGION_COVER_IMAGES: Record<string, string> = {
 export const TripPlanner: React.FC<Props> = ({
   masterOptionPool,
   products = [],
-  onBack,
   isAdmin = false,
   isLoggedIn = true,
   onRequireLogin,
@@ -129,55 +127,6 @@ export const TripPlanner: React.FC<Props> = ({
 
   const quotationCardRef = useRef<HTMLDivElement>(null);
   const a4QuotationPrintRef = useRef<HTMLDivElement>(null);
-
-  // Handle internal step-by-step back (closing modals or returning from package customization)
-  const handleTopBack = () => {
-    if (showScheduleModal) {
-      setShowScheduleModal(false);
-      return;
-    }
-    if (showActivityModal) {
-      setShowActivityModal(null);
-      return;
-    }
-    if (showHotelModal) {
-      setShowHotelModal(false);
-      return;
-    }
-    if (showVehicleModal) {
-      setShowVehicleModal(false);
-      return;
-    }
-    if (showDinnerModal) {
-      setShowDinnerModal(false);
-      return;
-    }
-    if (showQuotePreviewModal) {
-      setShowQuotePreviewModal(false);
-      return;
-    }
-    if (showGolfModal) {
-      setShowGolfModal(false);
-      return;
-    }
-    if (customizingOption) {
-      setCustomizingOption(null);
-      return;
-    }
-    if (showKakaoModal) {
-      setShowKakaoModal(false);
-      return;
-    }
-    if (showInquiryModal) {
-      setShowInquiryModal(false);
-      return;
-    }
-    if (activePackage) {
-      setActivePackage(null);
-      return;
-    }
-    onBack();
-  };
 
   // Listen for mobile bottom nav "뒤로가기" event
   useEffect(() => {
@@ -1884,27 +1833,19 @@ export const TripPlanner: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Hero Header (non-sticky on mobile to prevent scroll jitter) */}
-      <div className="no-print md:sticky md:top-[var(--site-header-height,53px)] md:z-20 w-full bg-[#F2F2F7] pb-2 md:pb-3">
+      {/* Hero Header */}
+      <div className="no-print w-full bg-[#F2F2F7] pb-2 md:pb-3">
         <div className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-3 w-full">
           <div
-            className="bg-[#0A7E54] text-white relative min-h-[152px] md:min-h-0 overflow-hidden rounded-none md:rounded-[20px] shadow-none md:shadow-sm"
+            className="bg-[#0A7E54] text-white relative overflow-hidden rounded-none md:rounded-[20px] shadow-none md:shadow-sm"
             style={{ transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
           >
             <div className="px-5 sm:px-6 md:px-8 py-4 sm:py-5 md:py-6 relative z-10 w-full flex flex-col justify-center">
-              <div className="flex items-center justify-between gap-2 mb-2 md:mb-3">
-                <BackButton 
-                  onClick={handleTopBack}
-                  variant="hero"
-                  label={activePackage ? '목록으로 돌아가기' : '뒤로가기'}
-                />
-                <span className="md:hidden text-[11px] font-semibold text-emerald-100 whitespace-nowrap">
-                  맞춤 플래너
-                </span>
-              </div>
-              
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 md:gap-4">
                 <div>
+                  <span className="md:hidden inline-block text-[11px] font-semibold text-emerald-100 mb-1">
+                    맞춤 플래너
+                  </span>
                   <span className="hidden md:inline-block text-xs font-semibold text-emerald-100 mb-1">
                     베트남 골프 · 여행 맞춤 플래너
                   </span>
