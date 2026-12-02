@@ -77,6 +77,7 @@ export interface Product {
   exclusions?: string; // 불포함 사항
   hashtags?: string[]; // 상단 해시태그 (#호치민명문골프 등)
   highlightSummary?: ProductHighlightItem[]; // 상단 핵심 요약 아이콘 바 (5~6개)
+  golfCourses?: string[]; // 골프장별 소개 리스트 (golf_courses 컬럼)
   corePoints?: ProductCorePoints; // 핵심 포인트 4종 상세 (핵심포인트/골프장/호텔/차량)
   bookingNotices?: ProductBookingNotices; // 예약 시 유의사항 / 특별약관·취소규정 / 라운딩 주의사항
   costItems?: ProductCostBreakdownItem[]; // 여행 경비 내역 (Estimated Cost) 항목 및 금액

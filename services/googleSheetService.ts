@@ -121,8 +121,10 @@ const normalizeProductType = (
 
 const parsePriceUsd = (raw?: string): number => {
   if (!raw) return 0;
-  const cleaned = String(raw).replace(/[^0-9.-]/g, '');
-  const parsed = Number(cleaned);
+  const normalized = String(raw).replace(/,/g, '');
+  const match = normalized.match(/\d+(?:\.\d+)?/);
+  if (!match) return 0;
+  const parsed = Number(match[0]);
   return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 100) / 100 : 0;
 };
 
@@ -148,8 +150,46 @@ const parseHashtagsFromCsv = (raw?: string): string[] | undefined => {
   return unique.length > 0 ? unique : undefined;
 };
 
+const splitItineraryBodyLines = (body: string): string[] => {
+  const cleaned = body.replace(/^[\s|]+|[\s|]+$/g, '').trim();
+  if (!cleaned) return [];
+  return cleaned
+    .split(/\s*(?:→|->|\r?\n|;|\|)\s*/)
+    .map((a) => a.trim())
+    .filter(Boolean);
+};
+
 const parseItineraryFromCsv = (raw?: string): ProductItineraryDay[] => {
-  const segments = splitPipeOrLines(raw);
+  if (!raw || !raw.trim()) return [];
+  const source = String(raw).trim();
+
+  // Case 1: Bracketed "[DAY 1 | 제목] 본문... | [DAY 2 | 제목] 본문..." format
+  if (/\[\s*DAY\s*\d+/i.test(source)) {
+    const days: ProductItineraryDay[] = [];
+    const blockRegex = /\[\s*DAY\s*(\d+)\s*(?:[|:\-–—]\s*([^\]]*))?\]\s*([\s\S]*?)(?=\[\s*DAY\s*\d+|$)/gi;
+    let match: RegExpExecArray | null;
+
+    while ((match = blockRegex.exec(source)) !== null) {
+      const parsedDayNum = Number(match[1]);
+      const bracketTitle = (match[2] || '').replace(/\s*\|\s*/g, ' · ').trim();
+      const activities = splitItineraryBodyLines(match[3] || '');
+      const fallbackTitle = activities[0] || `DAY ${Number.isFinite(parsedDayNum) ? parsedDayNum : days.length + 1}`;
+      const title = bracketTitle || fallbackTitle;
+
+      days.push({
+        day: Number.isFinite(parsedDayNum) && parsedDayNum > 0 ? parsedDayNum : days.length + 1,
+        title,
+        activities: activities.length > 0 ? activities : [title],
+      });
+    }
+
+    if (days.length > 0) {
+      return days;
+    }
+  }
+
+  // Case 2: Non-bracketed fallback ("DAY 1: ... | DAY 2: ..." or newline-separated)
+  const segments = splitPipeOrLines(source);
   if (segments.length === 0) return [];
 
   const days: ProductItineraryDay[] = [];
@@ -161,11 +201,7 @@ const parseItineraryFromCsv = (raw?: string): ProductItineraryDay[] => {
     const body = (dayPrefixMatch ? dayPrefixMatch[3] : segment).trim();
     if (!body) return;
 
-    const activities = body
-      .split(/\s*(?:→|->|;)\s*/)
-      .map((a) => a.trim())
-      .filter(Boolean);
-
+    const activities = splitItineraryBodyLines(body);
     const safeActivities = activities.length > 0 ? activities : [body];
     const firstPart = safeActivities[0];
     const title =
@@ -290,6 +326,7 @@ export const parseProductsFromCsv = (csvText: string): Product[] => {
       type: normalizeProductType(rawType, golfCoursesRaw, title),
       hashtags: parseHashtagsFromCsv(hashtagsRaw),
       highlightSummary: parseHighlightSummaryFromCsv(summaryIconsRaw),
+      golfCourses: golfCourseLines.length > 0 ? golfCourseLines : undefined,
       inclusions: includedLines.length > 0 ? includedLines.join('\n') : undefined,
       exclusions: excludedLines.length > 0 ? excludedLines.join('\n') : undefined,
       corePoints:

@@ -93,6 +93,9 @@ export const normalizeProductFiveStarText = <T extends Product>(product: T): T =
           label: replaceFiveStarWithLuxuryHotel(item.label),
         }))
       : product.highlightSummary,
+    golfCourses: product.golfCourses
+      ? product.golfCourses.map((course) => replaceFiveStarWithLuxuryHotel(course))
+      : product.golfCourses,
     corePoints: product.corePoints
       ? {
           keyPoint: product.corePoints.keyPoint
@@ -474,6 +477,37 @@ const splitCustomTextLines = (raw: string): string[] =>
     .split(/(?:\r?\n|\|)/)
     .map((l) => l.replace(/^\s*(?:[•·\-*✓✔]|\d+[.)])\s*/, '').trim())
     .filter(Boolean);
+
+export interface GolfCourseDisplayItem {
+  name: string;
+  detail: string;
+}
+
+export const getProductGolfCourseItems = (product: Product): GolfCourseDisplayItem[] => {
+  const rawList =
+    product.golfCourses && product.golfCourses.length > 0
+      ? product.golfCourses.flatMap((entry) => splitCustomTextLines(entry))
+      : product.corePoints?.golfCourse
+        ? splitCustomTextLines(product.corePoints.golfCourse)
+        : [];
+
+  return rawList
+    .map((line) => line.replace(/\|/g, ' ').trim())
+    .filter(Boolean)
+    .map((line) => {
+      const sepMatch = line.match(/^([^:：-]{2,45}?)\s*(?:[:：]|-\s+)\s*(.+)$/);
+      if (sepMatch) {
+        return {
+          name: sepMatch[1].trim(),
+          detail: sepMatch[2].trim(),
+        };
+      }
+      return {
+        name: line,
+        detail: '',
+      };
+    });
+};
 
 const extractMatchedCourses = (product: Product): string[] => {
   const source = `${product.title} ${stripHtmlToPlainText(product.description)} ${(product.itinerary || [])

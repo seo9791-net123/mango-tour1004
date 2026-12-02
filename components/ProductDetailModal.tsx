@@ -9,7 +9,6 @@ import {
   ChevronDown,
   FileText,
   Flag,
-  MapPin,
   Minus,
   Plus,
   ShieldAlert,
@@ -25,14 +24,12 @@ import BackButton from './BackButton';
 import RichHtmlContent from './RichHtmlContent';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { stripHtmlToPlainText } from '../utils/richTextUtils';
-import { getFreshImageUrl } from '../utils/imageUtils';
 import {
   CorePointTabKey,
-  getItineraryDayDescription,
-  getItineraryDayImages,
   getItineraryDayTitle,
   getProductBookingNoticeItems,
   getProductCorePointSections,
+  getProductGolfCourseItems,
   getProductHashtags,
   getProductHighlights,
   getProductStructuredExclusions,
@@ -103,41 +100,9 @@ const CoreTabIcon: React.FC<{ tabKey: CorePointTabKey; active: boolean }> = ({
   }
 };
 
-const ResilientTimelinePhoto: React.FC<{ src: string; alt: string }> = ({ src, alt }) => {
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [src]);
-
-  if (failed || !src) {
-    return (
-      <div className="w-full aspect-[4/3] rounded-xl bg-gradient-to-br from-[#ECFDF5] to-[#F3F4F6] border border-black/[0.06] flex flex-col items-center justify-center p-2 text-center">
-        <MapPin className="w-4 h-4 text-[#0A7E54] mb-1" aria-hidden="true" />
-        <span className="text-[10px] font-semibold text-[#5A5A60] line-clamp-2 break-keep">
-          {alt}
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-gray-100 border border-black/[0.06]">
-      <img
-        src={getFreshImageUrl(src)}
-        alt={alt}
-        referrerPolicy="no-referrer"
-        loading="lazy"
-        onError={() => setFailed(true)}
-        className="w-full h-full object-cover"
-      />
-    </div>
-  );
-};
-
 const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation }) => {
   const [activeImageIdx, setActiveImageIdx] = useState(0);
-  const [adultCount, setAdultCount] = useState(2);
+  const [adultCount, setAdultCount] = useState(1);
   const [activeCoreTab, setActiveCoreTab] = useState<CorePointTabKey>('keyPoint');
   const [expandedDays, setExpandedDays] = useState<Record<number, boolean>>(() => {
     const initial: Record<number, boolean> = {};
@@ -156,7 +121,7 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
 
   useEffect(() => {
     setActiveImageIdx(0);
-    setAdultCount(2);
+    setAdultCount(1);
     setActiveCoreTab('keyPoint');
     const nextDays: Record<number, boolean> = {};
     (product.itinerary || []).forEach((d) => {
@@ -206,12 +171,9 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
         : 'VIP 투어';
 
   const coreTag = useMemo(() => extractCoreTag(product), [product]);
-  const summaryText = useMemo(
-    () => stripHtmlToPlainText(product.description).replace(/\s*\|\s*/g, ' · '),
-    [product.description]
-  );
   const hashtags = useMemo(() => getProductHashtags(product), [product]);
   const highlights = useMemo(() => getProductHighlights(product), [product]);
+  const golfCourseItems = useMemo(() => getProductGolfCourseItems(product), [product]);
   const structuredInclusions = useMemo(
     () => getProductStructuredInclusions(product),
     [product]
@@ -243,7 +205,7 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
     setExpandedDays(next);
   };
 
-  const unitPriceUSD = Math.max(0, Number(product.price || 0));
+  const unitPriceUSD = Math.max(0, Number(product.price ?? (product as any).price_usd ?? 0) || 0);
   const unitPriceKRW = Math.round(unitPriceUSD * USD_TO_KRW);
   const totalUSD = unitPriceUSD * adultCount;
   const totalKRW = Math.round(totalUSD * USD_TO_KRW);
@@ -346,12 +308,6 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
               </div>
             )}
 
-            {summaryText && (
-              <p className="mt-3 text-xs sm:text-sm text-[#5A5A60] leading-relaxed break-keep">
-                {summaryText}
-              </p>
-            )}
-
             {/* Gallery */}
             <div className="mt-5">
               {images.length > 0 ? (
@@ -401,7 +357,7 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
               {/* Panel Header */}
               <div className="pb-3.5 border-b border-black/[0.06] flex items-baseline justify-between gap-2">
                 <h2 className="text-sm sm:text-base font-extrabold text-gray-900 tracking-tight">
-                  예상 견적 · 상담
+                  예약 안내 · 상담
                 </h2>
                 <span className="text-xs font-medium text-[#727278] whitespace-nowrap">
                   {product.location} · {product.duration || '맞춤 일정'}
@@ -634,6 +590,39 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
                   className="text-[14px] sm:text-[15px] lg:text-base leading-[1.8] text-[#2C2C2E] [&_img]:max-w-full [&_img]:h-auto [&_img]:my-5 [&_img]:rounded-2xl"
                 />
               </div>
+
+              {golfCourseItems.length > 0 && (
+                <div className="mt-6 pt-5 border-t border-black/[0.06]">
+                  <div className="flex items-center gap-2 mb-3.5">
+                    <Flag className="w-4 h-4 text-[#0A7E54] shrink-0" aria-hidden="true" />
+                    <h3 className="text-sm sm:text-[15px] font-extrabold text-gray-900 tracking-tight">
+                      포함 골프장 및 코스 안내
+                    </h3>
+                  </div>
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {golfCourseItems.map((course, idx) => (
+                      <li
+                        key={`${course.name}-${idx}`}
+                        className="rounded-2xl border border-[#0A7E54]/15 bg-[#F8FBF9] px-4 py-3 flex items-start gap-3"
+                      >
+                        <span className="w-6 h-6 rounded-lg bg-[#ECFDF5] text-[#0A7E54] text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums mt-0.5">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs sm:text-sm font-extrabold text-gray-900 leading-snug break-keep">
+                            {course.name}
+                          </p>
+                          {course.detail && (
+                            <p className="mt-1 text-xs text-[#5A5A60] leading-relaxed break-keep">
+                              {course.detail}
+                            </p>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </section>
 
             {/* 4. Core Points (Left Vertical Icon Menu + Right Detail Card) */}
@@ -749,11 +738,9 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
                 </div>
 
                 <div className="space-y-3">
-                  {product.itinerary.map((dayItem, dayIdx) => {
+                  {product.itinerary.map((dayItem) => {
                     const isOpen = Boolean(expandedDays[dayItem.day]);
                     const dayTitle = getItineraryDayTitle(dayItem, product);
-                    const dayDesc = getItineraryDayDescription(dayItem, product);
-                    const dayPhotos = getItineraryDayImages(dayItem, dayIdx, product);
 
                     return (
                       <div
@@ -770,7 +757,7 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
                               [dayItem.day]: !prev[dayItem.day],
                             }))
                           }
-                          className={`w-full min-h-[52px] px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                          className={`w-full min-h-[54px] px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
                             isOpen
                               ? 'bg-white border-b border-black/[0.07]'
                               : 'bg-[#FAFAFB] hover:bg-white'
@@ -786,7 +773,7 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
                             >
                               DAY {dayItem.day}
                             </span>
-                            <span className="text-xs sm:text-sm font-extrabold text-gray-900 truncate">
+                            <span className="text-sm sm:text-base font-extrabold text-gray-900 truncate">
                               {dayTitle}
                             </span>
                           </div>
@@ -799,10 +786,10 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
                           />
                         </button>
 
-                        {/* Expanded Timeline & 3-Photo Spot Card */}
+                        {/* Expanded Vertical Timeline Activities */}
                         {isOpen && (
                           <div className="p-4 sm:p-6 bg-white">
-                            <div className="relative pl-6 sm:pl-7 space-y-5">
+                            <div className="relative pl-6 sm:pl-7 space-y-3.5">
                               {/* Vertical Timeline Line */}
                               <div
                                 aria-hidden="true"
@@ -825,46 +812,6 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
                                   </div>
                                 </div>
                               ))}
-
-                              {/* Core Spot 3-Photo Horizontal Gallery Card + Detailed Description */}
-                              <div className="relative pt-1">
-                                <span
-                                  aria-hidden="true"
-                                  className="absolute -left-6 sm:-left-7 top-3 w-3.5 h-3.5 rounded-full bg-[#0A7E54] ring-4 ring-[#ECFDF5]"
-                                />
-                                <div className="rounded-2xl border border-black/[0.07] bg-[#FAFAFB] p-3.5 sm:p-4 space-y-3">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-1.5 min-w-0">
-                                      <MapPin
-                                        className="w-3.5 h-3.5 text-[#0A7E54] shrink-0"
-                                        aria-hidden="true"
-                                      />
-                                      <span className="text-xs sm:text-[13px] font-extrabold text-gray-900 truncate">
-                                        DAY {dayItem.day} 주요 스팟 · {dayTitle}
-                                      </span>
-                                    </div>
-                                    <span className="text-[11px] font-medium text-[#727278] whitespace-nowrap shrink-0">
-                                      포토 미리보기
-                                    </span>
-                                  </div>
-
-                                  {/* 3 Horizontal Photos Side-by-Side */}
-                                  <div className="grid grid-cols-3 gap-2 sm:gap-3">
-                                    {dayPhotos.slice(0, 3).map((photoUrl, pIdx) => (
-                                      <ResilientTimelinePhoto
-                                        key={`${dayItem.day}-${pIdx}-${photoUrl}`}
-                                        src={photoUrl}
-                                        alt={`${dayTitle} 사진 ${pIdx + 1}`}
-                                      />
-                                    ))}
-                                  </div>
-
-                                  {/* Detailed Spot Intro Copy */}
-                                  <p className="text-xs sm:text-[13px] text-[#3A3A3C] leading-relaxed break-keep">
-                                    {dayDesc}
-                                  </p>
-                                </div>
-                              </div>
                             </div>
                           </div>
                         )}
