@@ -614,7 +614,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     duration: '5박 7일',
     type: 'golf',
     itinerary: [
-      { day: 1, activities: ['공항 픽업 및 1군 5성급 호텔 체크인', '럭셔리 파인다이닝 웰컴 디너'] },
+      { day: 1, activities: ['공항 픽업 및 1군 고급 호텔 체크인', '럭셔리 파인다이닝 웰컴 디너'] },
       { day: 2, activities: ['오전 호텔 조식·수영 & 90분 스파', '떤선녓 CC 오후·야간 18홀 라운딩'] },
       { day: 3, activities: ['오전 미쉐린 쌀국수·카페 투어', '롱탄 CC 18홀 오후 라운딩'] },
       { day: 4, activities: ['베트남 G.C 18홀 라운딩', '사이공 나이트 칠바 & 가라오케 VIP 체험'] },
@@ -1375,7 +1375,7 @@ export const INITIAL_RECOMMENDED_DISCOUNT_POPUP: RecommendedDiscountPopup = {
   discountRate: '30% OFF',
   originalPrice: '1,500,000원',
   discountPrice: '1,050,000원',
-  benefitSummary: '전 일정 리무진 + 그린피/캐디피 포함\n5성급 리조트 2인 1실 및 조식 제공',
+  benefitSummary: '전 일정 리무진 + 그린피/캐디피 포함\n고급 호텔 2인 1실 및 조식 제공',
   deadline: '2026년 11월 30일 예약분까지',
   link: 'https://open.kakao.com/o/sSFSVlZi'
 };

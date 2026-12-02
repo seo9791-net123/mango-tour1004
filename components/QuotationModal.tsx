@@ -10,6 +10,7 @@ import { stripHtmlToPlainText } from '../utils/richTextUtils';
 interface Props {
   product: Product;
   onClose: () => void;
+  initialPersonCount?: number;
   isAdmin?: boolean;
   isLoggedIn?: boolean;
   onRequireLogin?: () => Promise<boolean>;
@@ -20,6 +21,7 @@ interface Props {
 const QuotationModal: React.FC<Props> = ({
   product,
   onClose,
+  initialPersonCount,
   isAdmin = false,
   isLoggedIn = true,
   onRequireLogin,
@@ -27,7 +29,9 @@ const QuotationModal: React.FC<Props> = ({
   onToggleAdminDetailedCosts,
 }) => {
   const [customerName, setCustomerName] = useState('고객');
-  const [personCount, setPersonCount] = useState(2);
+  const [personCount, setPersonCount] = useState(() =>
+    initialPersonCount && initialPersonCount >= 1 ? initialPersonCount : 2
+  );
   const [departureDate, setDepartureDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 14);

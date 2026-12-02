@@ -6093,7 +6093,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                                     </div>
                                     <RichTextEditor
                                       key={`section-rich-${selectedPageId}-${idx}`}
-                                      value={section.detailContent || section.content || ''}
+                                      value={section.detailContent !== undefined ? section.detailContent : (section.content || '')}
                                       onChange={(html) => handleSectionChange(idx, 'detailContent', html)}
                                       placeholder="[제목 크게], [글자 굵게], [본문 중간에 사진 삽입] 버튼으로 글과 사진을 자유롭게 배치하세요. (고객 상세보기 화면에 그대로 출력됩니다)"
                                       minHeightClass="min-h-[220px]"

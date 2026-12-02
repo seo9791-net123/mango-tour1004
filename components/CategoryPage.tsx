@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Product, PageSection, RecommendedDiscountPopup } from '../types';
 import SectionDetailModal from './SectionDetailModal';
 import { getFreshImageUrl } from '../utils/imageUtils';
-import { stripHtmlToPlainText } from '../utils/richTextUtils';
+import { getConciseProductSummary } from '../utils/productDisplayUtils';
 import { appConfirm } from '../services/dialogService';
 import RecommendedDiscountModal, {
   isDiscountPopupHiddenToday,
@@ -258,7 +258,7 @@ const CategoryPage: React.FC<Props> = ({
                       {product.title}
                     </button>
                   </h3>
-                  <p className="text-[#3A3A3C] text-xs xs:text-sm font-normal mb-3.5 line-clamp-2 leading-relaxed flex-1">{stripHtmlToPlainText(product.description)}</p>
+                  <p className="text-[#3A3A3C] text-xs xs:text-sm font-normal mb-3.5 line-clamp-2 leading-relaxed flex-1">{getConciseProductSummary(product.description)}</p>
                   
                   <div className="flex flex-col gap-2.5 mt-auto border-t border-black/[0.06] pt-3.5">
                     <div className="flex justify-between items-center gap-2">

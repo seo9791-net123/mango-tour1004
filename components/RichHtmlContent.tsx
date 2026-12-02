@@ -23,9 +23,20 @@ const renderDomNode = (node: ChildNode, key: string | number): React.ReactNode =
     return null;
   }
 
-  const children = Array.from(el.childNodes).map((child, idx) =>
-    renderDomNode(child, `${key}-${idx}`)
-  );
+  const childNodes = Array.from(el.childNodes);
+  const children = childNodes.map((child, idx) => {
+    if (child.nodeType === Node.TEXT_NODE && !(child.textContent || '').trim()) {
+      const prevEl = child.previousSibling as HTMLElement | null;
+      const nextEl = child.nextSibling as HTMLElement | null;
+      if (
+        (prevEl && prevEl.nodeType === Node.ELEMENT_NODE && prevEl.tagName === 'IMG') ||
+        (nextEl && nextEl.nodeType === Node.ELEMENT_NODE && nextEl.tagName === 'IMG')
+      ) {
+        return null;
+      }
+    }
+    return renderDomNode(child, `${key}-${idx}`);
+  });
 
   const styleObj = parseSafeStyleObject(el.getAttribute('style') || '') as React.CSSProperties;
   const alignAttr = el.getAttribute('align');
@@ -41,6 +52,18 @@ const renderDomNode = (node: ChildNode, key: string | number): React.ReactNode =
     case 'img': {
       const rawSrc = el.getAttribute('src') || '';
       if (!isSafeMediaUrl(rawSrc)) return null;
+      const isExplicitBlock = styleObj.display === 'block';
+      const widthMatch = typeof styleObj.width === 'string' ? styleObj.width.match(/^(\d+(?:\.\d+)?)%$/) : null;
+      const isSubFullWidth = Boolean(widthMatch && Number(widthMatch[1]) < 100);
+      const hasHorizontalMargin = Boolean(styleObj.margin || styleObj.marginLeft || styleObj.marginRight);
+      const imgStyle: React.CSSProperties = {
+        display: isExplicitBlock ? 'block' : 'inline-block',
+        verticalAlign: isExplicitBlock ? undefined : 'top',
+        ...(!isExplicitBlock && isSubFullWidth && !hasHorizontalMargin ? { margin: '6px 0.6%' } : {}),
+        ...styleObj,
+        maxWidth: '100%',
+        height: 'auto',
+      };
       return (
         <img
           key={key}
@@ -48,14 +71,20 @@ const renderDomNode = (node: ChildNode, key: string | number): React.ReactNode =
           alt={el.getAttribute('alt') || '상품 안내 이미지'}
           loading="lazy"
           referrerPolicy="no-referrer"
-          style={{ ...styleObj, maxWidth: '100%', height: 'auto' }}
-          className="my-3 max-w-full h-auto rounded-2xl border border-black/[0.06] shadow-xs mx-auto block"
+          style={imgStyle}
+          className={`max-w-full h-auto rounded-2xl border border-black/[0.06] shadow-xs ${
+            isExplicitBlock ? 'my-3 block mx-auto' : 'my-1.5 inline-block align-top'
+          }`}
         />
       );
     }
     case 'figure':
       return (
-        <figure key={key} style={styleObj} className="my-3.5 text-center">
+        <figure
+          key={key}
+          style={styleObj}
+          className={`my-3.5 ${styleObj.textAlign ? '' : 'text-center'}`}
+        >
           {children}
         </figure>
       );

@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
   AlignCenter,
   AlignLeft,
   AlignRight,
   Bold,
+  ChevronLeft,
+  ChevronRight,
   Heading2,
   ImagePlus,
   Italic,
@@ -17,6 +19,10 @@ import {
 import { uploadEditorImageToSupabaseStorage } from '../services/uploadService';
 import { sanitizeRichHtml, stripHtmlToPlainText } from '../utils/richTextUtils';
 import { appAlert } from '../services/dialogService';
+
+export interface RichTextEditorHandle {
+  getHtml: () => string;
+}
 
 interface Props {
   value: string;
@@ -60,20 +66,28 @@ const normalizeLegacyPlainTextToHtml = (raw: string): string => {
     .join('');
 };
 
-const RichTextEditor: React.FC<Props> = ({
+const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
   value,
   onChange,
   placeholder = '상단 툴바의 [제목 크게], [글자 굵게], [본문 중간에 사진 삽입] 버튼으로 글과 사진을 자유롭게 배치해 보세요.',
   minHeightClass = 'min-h-[300px]',
-}) => {
+}, ref) => {
   const editorWrapperRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const replaceFileInputRef = useRef<HTMLInputElement>(null);
   const savedRangeRef = useRef<Range | null>(null);
   const lastEmittedHtmlRef = useRef<string>('');
+  const isComposingRef = useRef<boolean>(false);
   const selectedImgRef = useRef<HTMLImageElement | null>(null);
   const pendingReplaceImgRef = useRef<HTMLImageElement | null>(null);
+
+  useImperativeHandle(ref, () => ({
+    getHtml: () => {
+      const el = editorRef.current;
+      return el ? sanitizeRichHtml(el.innerHTML) : sanitizeRichHtml(value || '');
+    },
+  }), [value]);
 
   const [fontSize, setFontSize] = useState<string>('15px');
   const [isBoldActive, setIsBoldActive] = useState<boolean>(false);
@@ -87,10 +101,15 @@ const RichTextEditor: React.FC<Props> = ({
     left: number;
     width: number;
     height: number;
-    actionTop: number;
-    actionRight: number;
+    barTop: number;
+    barLeft: number;
   } | null>(null);
   const [imageWidthInput, setImageWidthInput] = useState<string>('100');
+  const [selectedImageAlign, setSelectedImageAlign] = useState<'left' | 'center' | 'right'>('center');
+  const [selectedImageNav, setSelectedImageNav] = useState<{ canPrev: boolean; canNext: boolean }>({
+    canPrev: false,
+    canNext: false,
+  });
   const [isEmpty, setIsEmpty] = useState<boolean>(
     () => !stripHtmlToPlainText(value) && !/<img\b/i.test(value || '')
   );
@@ -100,7 +119,7 @@ const RichTextEditor: React.FC<Props> = ({
     setSelectedImgRect(null);
   }, []);
 
-  const syncWidthInputFromImage = useCallback((img: HTMLImageElement) => {
+  const syncImageMetaState = useCallback((img: HTMLImageElement) => {
     const rawWidth = (img.style.width || '').trim();
     const match = rawWidth.match(/^(\d+(?:\.\d+)?)%$/);
     if (match) {
@@ -108,6 +127,29 @@ const RichTextEditor: React.FC<Props> = ({
       setImageWidthInput(String(clamped));
     } else {
       setImageWidthInput('100');
+    }
+
+    const parent = img.parentElement;
+    const rawAlign =
+      parent && parent !== editorRef.current
+        ? (parent.style.textAlign || '').toLowerCase()
+        : '';
+    if (rawAlign === 'left' || rawAlign === 'right' || rawAlign === 'center') {
+      setSelectedImageAlign(rawAlign);
+    } else {
+      setSelectedImageAlign('center');
+    }
+
+    const el = editorRef.current;
+    if (el) {
+      const allImgs = Array.from(el.querySelectorAll('img'));
+      const idx = allImgs.indexOf(img);
+      setSelectedImageNav({
+        canPrev: idx > 0,
+        canNext: idx >= 0 && idx < allImgs.length - 1,
+      });
+    } else {
+      setSelectedImageNav({ canPrev: false, canNext: false });
     }
   }, []);
 
@@ -139,18 +181,37 @@ const RichTextEditor: React.FC<Props> = ({
     const left = imgRect.left - wrapperRect.left;
     const width = imgRect.width;
     const height = imgRect.height;
-    const maxActionTop = Math.max(8, wrapperRect.height - 40);
-    const actionTop = Math.min(maxActionTop, Math.max(8, top + 8));
-    const maxActionRight = Math.max(8, wrapperRect.width - 280);
-    const actionRight = Math.min(maxActionRight, Math.max(8, wrapperRect.right - imgRect.right + 8));
 
-    setSelectedImgRect({ top, left, width, height, actionTop, actionRight });
-  }, []);
+    const estimatedBarHeight = 84;
+    const barTop =
+      top >= estimatedBarHeight + 10
+        ? top - estimatedBarHeight - 6
+        : Math.max(8, Math.min(wrapperRect.height - estimatedBarHeight - 8, top + 8));
+
+    const maxBarWidth = Math.min(540, Math.max(260, wrapperRect.width - 16));
+    const barLeft = Math.max(
+      8,
+      Math.min(left, Math.max(8, wrapperRect.width - maxBarWidth - 8))
+    );
+
+    setSelectedImgRect({ top, left, width, height, barTop, barLeft });
+    syncImageMetaState(img);
+  }, [syncImageMetaState]);
 
   useEffect(() => {
     const el = editorRef.current;
     if (!el) return;
-    const normalizedIncoming = normalizeLegacyPlainTextToHtml(value || '');
+    const incomingRaw = value || '';
+
+    // Never overwrite live contentEditable DOM when the prop echoes our own emitted HTML
+    if (incomingRaw === lastEmittedHtmlRef.current) {
+      const plain = stripHtmlToPlainText(incomingRaw);
+      const hasImg = /<img\b/i.test(incomingRaw);
+      setIsEmpty(!plain && !hasImg);
+      return;
+    }
+
+    const normalizedIncoming = normalizeLegacyPlainTextToHtml(incomingRaw);
     if (normalizedIncoming !== lastEmittedHtmlRef.current && el.innerHTML !== normalizedIncoming) {
       el.innerHTML = normalizedIncoming;
       lastEmittedHtmlRef.current = normalizedIncoming;
@@ -335,6 +396,164 @@ const RichTextEditor: React.FC<Props> = ({
     emitChange(true);
   };
 
+  const stripWhitespaceNodesInContainer = (container: HTMLElement) => {
+    Array.from(container.childNodes).forEach((child) => {
+      if (child.nodeType === Node.TEXT_NODE && !(child.textContent || '').trim()) {
+        child.remove();
+      }
+    });
+  };
+
+  const getImageWidthPercent = (img: HTMLImageElement): number => {
+    const match = (img.style.width || '').trim().match(/^(\d+(?:\.\d+)?)%$/);
+    if (match) return Math.min(100, Math.max(10, Number(match[1])));
+    return 100;
+  };
+
+  const isEmptySpacerBlock = (node: Node | null): node is HTMLElement => {
+    if (!node || node.nodeType !== Node.ELEMENT_NODE) return false;
+    const el = node as HTMLElement;
+    if (el.querySelector('img')) return false;
+    return !(el.textContent || '').trim();
+  };
+
+  const isImageOnlyContainer = (node: Node | null): node is HTMLElement => {
+    if (!node || node.nodeType !== Node.ELEMENT_NODE) return false;
+    const el = node as HTMLElement;
+    if (!/^(FIGURE|P|DIV)$/.test(el.tagName)) return false;
+    const imgs = el.querySelectorAll('img');
+    if (imgs.length === 0) return false;
+    return !(el.textContent || '').trim();
+  };
+
+  const ensureImageBlockWrapper = (img: HTMLImageElement, editorEl: HTMLElement): HTMLElement => {
+    const parent = img.parentElement;
+    if (parent && parent !== editorEl && /^(FIGURE|P|DIV)$/.test(parent.tagName)) {
+      if (!parent.style.textAlign) parent.style.textAlign = 'center';
+      return parent;
+    }
+    const figure = document.createElement('figure');
+    figure.style.textAlign = 'center';
+    figure.style.margin = '14px 0';
+    img.parentNode?.insertBefore(figure, img);
+    figure.appendChild(img);
+    return figure;
+  };
+
+  const applyImageWidthValue = (rawPercent: number) => {
+    const img = selectedImgRef.current;
+    const el = editorRef.current;
+    if (!img || !el || !el.contains(img)) return;
+
+    const clamped = Number.isNaN(rawPercent)
+      ? 100
+      : Math.min(100, Math.max(10, Math.round(rawPercent)));
+    setImageWidthInput(String(clamped));
+
+    img.style.width = `${clamped}%`;
+    img.style.maxWidth = '100%';
+    img.style.height = 'auto';
+    img.style.display = 'inline-block';
+    img.style.verticalAlign = 'top';
+    img.style.margin = clamped >= 100 ? '6px 0' : '6px 0.6%';
+
+    let container = ensureImageBlockWrapper(img, el);
+    stripWhitespaceNodesInContainer(container);
+
+    // If set to 100% inside a shared row container, split onto its own clean block
+    const imgsInContainer = Array.from(container.querySelectorAll('img'));
+    if (clamped >= 100 && imgsInContainer.length > 1) {
+      const soloFigure = document.createElement('figure');
+      soloFigure.style.textAlign = container.style.textAlign || 'center';
+      soloFigure.style.margin = '14px 0';
+      const idxInContainer = imgsInContainer.indexOf(img);
+      const nextAfterContainer = container.nextSibling;
+      el.insertBefore(soloFigure, idxInContainer === 0 ? container : nextAfterContainer);
+      soloFigure.appendChild(img);
+      container = soloFigure;
+    } else if (clamped < 100 && imgsInContainer.length === 1 && isImageOnlyContainer(container)) {
+      // Automatically group with an immediately adjacent (< 100%) image row if widths fit <= 100%
+      let prevNode: Node | null = container.previousSibling;
+      const prevSpacers: HTMLElement[] = [];
+      while (prevNode && isEmptySpacerBlock(prevNode)) {
+        prevSpacers.push(prevNode);
+        prevNode = prevNode.previousSibling;
+      }
+
+      if (isImageOnlyContainer(prevNode)) {
+        const prevImgs = Array.from(prevNode.querySelectorAll('img'));
+        const prevSum = prevImgs.reduce((sum, im) => sum + getImageWidthPercent(im), 0);
+        if (prevImgs.every((im) => getImageWidthPercent(im) < 100) && prevSum + clamped <= 100) {
+          prevNode.appendChild(img);
+          stripWhitespaceNodesInContainer(prevNode);
+          prevSpacers.forEach((sp) => sp.remove());
+          container.remove();
+          container = prevNode;
+        }
+      } else {
+        let nextNode: Node | null = container.nextSibling;
+        const nextSpacers: HTMLElement[] = [];
+        while (nextNode && isEmptySpacerBlock(nextNode)) {
+          nextSpacers.push(nextNode);
+          nextNode = nextNode.nextSibling;
+        }
+        if (isImageOnlyContainer(nextNode)) {
+          const nextImgs = Array.from(nextNode.querySelectorAll('img'));
+          const nextSum = nextImgs.reduce((sum, im) => sum + getImageWidthPercent(im), 0);
+          if (nextImgs.every((im) => getImageWidthPercent(im) < 100) && nextSum + clamped <= 100) {
+            nextNode.insertBefore(img, nextNode.firstChild);
+            stripWhitespaceNodesInContainer(nextNode);
+            nextSpacers.forEach((sp) => sp.remove());
+            container.remove();
+            container = nextNode;
+          }
+        }
+      }
+    }
+
+    requestAnimationFrame(() => updateSelectedImageOverlay());
+    emitChange(true);
+  };
+
+  const applyImageAlignment = (align: 'left' | 'center' | 'right') => {
+    const img = selectedImgRef.current;
+    const el = editorRef.current;
+    if (!img || !el || !el.contains(img)) return;
+    const container = ensureImageBlockWrapper(img, el);
+    container.style.textAlign = align;
+    setSelectedImageAlign(align);
+    requestAnimationFrame(() => updateSelectedImageOverlay());
+    emitChange(true);
+  };
+
+  const swapSelectedImageOrder = (direction: 'prev' | 'next') => {
+    const img = selectedImgRef.current;
+    const el = editorRef.current;
+    if (!img || !el || !el.contains(img)) return;
+    const allImgs = Array.from(el.querySelectorAll('img'));
+    const idx = allImgs.indexOf(img);
+    const targetIdx = direction === 'prev' ? idx - 1 : idx + 1;
+    if (idx === -1 || targetIdx < 0 || targetIdx >= allImgs.length) return;
+    const targetImg = allImgs[targetIdx];
+    const imgParent = img.parentElement;
+    const targetParent = targetImg.parentElement;
+    if (!imgParent || !targetParent) return;
+
+    const placeholder = document.createTextNode('');
+    targetParent.insertBefore(placeholder, targetImg);
+    imgParent.insertBefore(targetImg, img);
+    targetParent.insertBefore(img, placeholder);
+    placeholder.remove();
+
+    if (imgParent instanceof HTMLElement) stripWhitespaceNodesInContainer(imgParent);
+    if (targetParent instanceof HTMLElement && targetParent !== imgParent) {
+      stripWhitespaceNodesInContainer(targetParent);
+    }
+
+    requestAnimationFrame(() => updateSelectedImageOverlay());
+    emitChange(true);
+  };
+
   const insertImageAtCursor = (imageUrl: string, altText: string) => {
     const el = editorRef.current;
     if (!el) return;
@@ -352,11 +571,13 @@ const RichTextEditor: React.FC<Props> = ({
     const img = document.createElement('img');
     img.src = imageUrl;
     img.alt = altText || '상품 상세 사진';
+    img.style.width = '100%';
     img.style.maxWidth = '100%';
     img.style.height = 'auto';
     img.style.borderRadius = '12px';
-    img.style.margin = '0 auto';
-    img.style.display = 'block';
+    img.style.margin = '6px 0';
+    img.style.display = 'inline-block';
+    img.style.verticalAlign = 'top';
     figure.appendChild(img);
 
     // Find top-level block child inside editorRef containing the cursor
@@ -771,18 +992,55 @@ const RichTextEditor: React.FC<Props> = ({
           contentEditable
           suppressContentEditableWarning
           onClick={(e) => {
+            const el = editorRef.current;
             const target = e.target as HTMLElement | null;
-            if (target && target.tagName === 'IMG' && editorRef.current?.contains(target)) {
+            if (target && target.tagName === 'IMG' && el?.contains(target)) {
               const imgEl = target as HTMLImageElement;
               selectedImgRef.current = imgEl;
-              syncWidthInputFromImage(imgEl);
+              syncImageMetaState(imgEl);
               updateSelectedImageOverlay();
-            } else {
-              clearSelectedImage();
+              return;
+            }
+            clearSelectedImage();
+            if (el && target === el) {
+              const lastChild = el.lastElementChild;
+              if (lastChild && lastChild.tagName === 'FIGURE') {
+                const lastRect = lastChild.getBoundingClientRect();
+                if (e.clientY > lastRect.bottom) {
+                  const p = document.createElement('p');
+                  p.innerHTML = '<br>';
+                  el.appendChild(p);
+                  const r = document.createRange();
+                  r.setStart(p, 0);
+                  r.collapse(true);
+                  const sel = window.getSelection();
+                  if (sel) {
+                    sel.removeAllRanges();
+                    sel.addRange(r);
+                  }
+                  savedRangeRef.current = r.cloneRange();
+                  emitChange(true);
+                }
+              }
             }
           }}
           onScroll={updateSelectedImageOverlay}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={() => {
+            isComposingRef.current = false;
+            saveSelection();
+            emitChange();
+          }}
           onInput={() => {
+            const el = editorRef.current;
+            if (el) {
+              const hasContent =
+                Boolean((el.textContent || '').trim()) || Boolean(el.querySelector('img'));
+              setIsEmpty(!hasContent);
+            }
+            if (isComposingRef.current) return;
             saveSelection();
             emitChange();
             if (selectedImgRef.current) {
@@ -798,15 +1056,16 @@ const RichTextEditor: React.FC<Props> = ({
           onTouchEnd={saveSelection}
           onFocus={saveSelection}
           onBlur={() => {
+            isComposingRef.current = false;
             saveSelection();
-            emitChange();
+            emitChange(true);
           }}
           onPaste={handlePaste}
           onDrop={handleDrop}
-          className={`w-full ${minHeightClass} max-h-[520px] overflow-y-auto p-4 text-sm sm:text-[15px] text-gray-800 leading-relaxed outline-none break-keep [&_h1]:text-2xl [&_h1]:font-extrabold [&_h1]:text-gray-900 [&_h1]:my-2.5 [&_h2]:text-lg [&_h2]:sm:text-xl [&_h2]:font-extrabold [&_h2]:text-gray-900 [&_h2]:mt-3 [&_h2]:mb-1.5 [&_h3]:text-base [&_h3]:font-bold [&_h3]:text-gray-900 [&_h3]:my-1.5 [&_p]:my-1.5 [&_figure]:my-3.5 [&_figure]:text-center [&_img]:max-w-full [&_img]:rounded-xl [&_img]:my-2 [&_img]:mx-auto [&_img]:block [&_img]:cursor-pointer [&_img]:transition-shadow hover:[&_img]:ring-2 hover:[&_img]:ring-[#0A7E54]/45 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5`}
+          className={`w-full ${minHeightClass} max-h-[520px] overflow-y-auto p-4 text-sm sm:text-[15px] text-gray-800 leading-relaxed outline-none break-keep cursor-text [&_h1]:text-2xl [&_h1]:font-extrabold [&_h1]:text-gray-900 [&_h1]:my-2.5 [&_h2]:text-lg [&_h2]:sm:text-xl [&_h2]:font-extrabold [&_h2]:text-gray-900 [&_h2]:mt-3 [&_h2]:mb-1.5 [&_h3]:text-base [&_h3]:font-bold [&_h3]:text-gray-900 [&_h3]:my-1.5 [&_p]:my-1.5 [&_figure]:my-3.5 [&_img]:inline-block [&_img]:align-top [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-xl [&_img]:my-1.5 [&_img]:cursor-pointer [&_img]:transition-shadow hover:[&_img]:ring-2 hover:[&_img]:ring-[#0A7E54]/45 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5`}
         />
 
-        {/* Selected Image Floating Highlight & Width (%) / [적용] / [교체] / [삭제 (X)] Action Controls */}
+        {/* Selected Image Floating Highlight & Mini Layout Control Bar */}
         {selectedImgRect && (
           <>
             <div
@@ -820,44 +1079,160 @@ const RichTextEditor: React.FC<Props> = ({
               }}
             />
             <div
-              className="absolute z-20 flex flex-wrap items-center gap-1 bg-white/95 backdrop-blur-sm border border-black/10 rounded-xl p-1 shadow-lg animate-fade-in max-w-[calc(100%-16px)]"
+              role="toolbar"
+              aria-label="선택된 사진 배치 및 크기 설정"
+              className="absolute z-20 flex flex-col gap-1.5 bg-white/95 backdrop-blur-sm border border-black/15 rounded-xl p-2 shadow-xl animate-fade-in max-w-[calc(100%-16px)]"
               style={{
-                top: `${selectedImgRect.actionTop}px`,
-                right: `${selectedImgRect.actionRight}px`,
+                top: `${selectedImgRect.barTop}px`,
+                left: `${selectedImgRect.barLeft}px`,
               }}
               onMouseDown={(e) => e.stopPropagation()}
             >
-              {/* Percentage Width Control (10~100%) */}
-              <div className="inline-flex items-center gap-1 bg-gray-50 border border-gray-200 rounded-lg px-1.5 h-7">
-                <span className="text-[10px] font-bold text-gray-500 whitespace-nowrap">너비</span>
-                <input
-                  type="number"
-                  min={10}
-                  max={100}
-                  step={1}
-                  aria-label="사진 너비 퍼센트"
-                  value={imageWidthInput}
-                  onChange={(e) => setImageWidthInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      const img = selectedImgRef.current;
-                      const el = editorRef.current;
-                      if (!img || !el || !el.contains(img)) return;
-                      const parsed = parseInt(imageWidthInput, 10);
-                      const clamped = Number.isNaN(parsed) ? 100 : Math.min(100, Math.max(10, parsed));
-                      setImageWidthInput(String(clamped));
-                      img.style.width = `${clamped}%`;
-                      img.style.maxWidth = '100%';
-                      img.style.height = 'auto';
-                      requestAnimationFrame(() => updateSelectedImageOverlay());
-                      emitChange(true);
-                    }
+              {/* Row 1: Width Presets + Custom Percentage */}
+              <div className="flex flex-wrap items-center gap-1">
+                {[
+                  { pct: 100, label: '100% (1장 꽉 차게)' },
+                  { pct: 48, label: '48% (한 줄에 2장 나란히)' },
+                  { pct: 31, label: '31% (한 줄에 3장 나란히)' },
+                ].map((preset) => {
+                  const isActive = Number(imageWidthInput) === preset.pct;
+                  return (
+                    <button
+                      key={preset.pct}
+                      type="button"
+                      disabled={isReplacingImage || isUploadingImage}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => applyImageWidthValue(preset.pct)}
+                      className={`h-7 px-2 rounded-lg text-[11px] font-bold transition cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                        isActive
+                          ? 'bg-[#0A7E54] text-white shadow-2xs'
+                          : 'bg-gray-100 hover:bg-[#ECFDF5] text-gray-800 hover:text-[#0A7E54] border border-gray-200'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+
+                {/* Custom % Input */}
+                <div className="inline-flex items-center gap-1 bg-gray-50 border border-gray-200 rounded-lg px-1.5 h-7">
+                  <input
+                    type="number"
+                    min={10}
+                    max={100}
+                    step={1}
+                    aria-label="사진 너비 퍼센트"
+                    value={imageWidthInput}
+                    onChange={(e) => setImageWidthInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        applyImageWidthValue(parseInt(imageWidthInput, 10));
+                      }
+                    }}
+                    className="w-10 text-center text-[11px] font-extrabold text-gray-900 bg-white border border-gray-200 rounded px-0.5 py-0.5 outline-none focus:border-[#0A7E54] tabular-nums"
+                  />
+                  <span className="text-[10px] font-bold text-gray-500">%</span>
+                  <button
+                    type="button"
+                    disabled={isReplacingImage || isUploadingImage}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => applyImageWidthValue(parseInt(imageWidthInput, 10))}
+                    className="h-5 px-1.5 rounded bg-gray-800 hover:bg-[#0A7E54] text-white text-[10px] font-bold transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                  >
+                    적용
+                  </button>
+                </div>
+              </div>
+
+              {/* Row 2: Alignment, Order Swap (◀ / ▶), Replace & Delete */}
+              <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-gray-100">
+                <button
+                  type="button"
+                  disabled={isReplacingImage || isUploadingImage}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => applyImageAlignment('left')}
+                  className={`inline-flex items-center gap-1 h-7 px-2 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                    selectedImageAlign === 'left'
+                      ? 'bg-[#ECFDF5] text-[#0A7E54] border border-[#0A7E54]/30'
+                      : 'bg-white hover:bg-gray-100 text-gray-700 border border-gray-200'
+                  }`}
+                >
+                  <AlignLeft className="w-3 h-3 shrink-0" />
+                  <span>왼쪽 정렬</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isReplacingImage || isUploadingImage}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => applyImageAlignment('center')}
+                  className={`inline-flex items-center gap-1 h-7 px-2 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                    selectedImageAlign === 'center'
+                      ? 'bg-[#ECFDF5] text-[#0A7E54] border border-[#0A7E54]/30'
+                      : 'bg-white hover:bg-gray-100 text-gray-700 border border-gray-200'
+                  }`}
+                >
+                  <AlignCenter className="w-3 h-3 shrink-0" />
+                  <span>가운데 정렬</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isReplacingImage || isUploadingImage}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => applyImageAlignment('right')}
+                  className={`inline-flex items-center gap-1 h-7 px-2 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                    selectedImageAlign === 'right'
+                      ? 'bg-[#ECFDF5] text-[#0A7E54] border border-[#0A7E54]/30'
+                      : 'bg-white hover:bg-gray-100 text-gray-700 border border-gray-200'
+                  }`}
+                >
+                  <AlignRight className="w-3 h-3 shrink-0" />
+                  <span>오른쪽 정렬</span>
+                </button>
+
+                <div className="w-px h-4 bg-gray-200 mx-0.5 hidden sm:block" />
+
+                <button
+                  type="button"
+                  title="앞 사진과 순서 바꾸기(◀)"
+                  aria-label="앞 사진과 순서 바꾸기"
+                  disabled={!selectedImageNav.canPrev || isReplacingImage || isUploadingImage}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => swapSelectedImageOrder('prev')}
+                  className="inline-flex items-center gap-0.5 h-7 px-2 rounded-lg bg-white hover:bg-gray-100 text-gray-700 border border-gray-200 text-[11px] font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  <ChevronLeft className="w-3 h-3 shrink-0" />
+                  <span>◀ 앞</span>
+                </button>
+                <button
+                  type="button"
+                  title="뒤 사진과 순서 바꾸기(▶)"
+                  aria-label="뒤 사진과 순서 바꾸기"
+                  disabled={!selectedImageNav.canNext || isReplacingImage || isUploadingImage}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => swapSelectedImageOrder('next')}
+                  className="inline-flex items-center gap-0.5 h-7 px-2 rounded-lg bg-white hover:bg-gray-100 text-gray-700 border border-gray-200 text-[11px] font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  <span>뒤 ▶</span>
+                  <ChevronRight className="w-3 h-3 shrink-0" />
+                </button>
+
+                <div className="w-px h-4 bg-gray-200 mx-0.5 hidden sm:block" />
+
+                <button
+                  type="button"
+                  disabled={isReplacingImage || isUploadingImage}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    pendingReplaceImgRef.current = selectedImgRef.current;
+                    replaceFileInputRef.current?.click();
                   }}
-                  className="w-11 text-center text-[11px] font-extrabold text-gray-900 bg-white border border-gray-200 rounded px-1 py-0.5 outline-none focus:border-[#0A7E54] tabular-nums"
-                />
-                <span className="text-[10px] font-bold text-gray-500">%</span>
+                  className="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-[#0A7E54] hover:bg-[#086945] text-white text-[11px] font-bold transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                >
+                  <RefreshCw className={`w-3 h-3 ${isReplacingImage ? 'animate-spin' : ''}`} />
+                  <span>{isReplacingImage ? '교체 중...' : '교체'}</span>
+                </button>
                 <button
                   type="button"
                   disabled={isReplacingImage || isUploadingImage}
@@ -865,70 +1240,36 @@ const RichTextEditor: React.FC<Props> = ({
                   onClick={() => {
                     const img = selectedImgRef.current;
                     const el = editorRef.current;
-                    if (!img || !el || !el.contains(img)) return;
-                    const parsed = parseInt(imageWidthInput, 10);
-                    const clamped = Number.isNaN(parsed) ? 100 : Math.min(100, Math.max(10, parsed));
-                    setImageWidthInput(String(clamped));
-                    img.style.width = `${clamped}%`;
-                    img.style.maxWidth = '100%';
-                    img.style.height = 'auto';
-                    requestAnimationFrame(() => updateSelectedImageOverlay());
-                    emitChange(true);
-                  }}
-                  className="h-5 px-2 rounded bg-gray-800 hover:bg-[#0A7E54] text-white text-[10px] font-bold transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                >
-                  적용
-                </button>
-              </div>
-
-              <button
-                type="button"
-                disabled={isReplacingImage || isUploadingImage}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  pendingReplaceImgRef.current = selectedImgRef.current;
-                  replaceFileInputRef.current?.click();
-                }}
-                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-[#0A7E54] hover:bg-[#086945] text-white text-[11px] font-bold transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
-              >
-                <RefreshCw className={`w-3 h-3 ${isReplacingImage ? 'animate-spin' : ''}`} />
-                <span>{isReplacingImage ? '교체 중...' : '교체'}</span>
-              </button>
-              <button
-                type="button"
-                disabled={isReplacingImage || isUploadingImage}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  const img = selectedImgRef.current;
-                  const el = editorRef.current;
-                  if (!img || !el || !el.contains(img)) {
-                    clearSelectedImage();
-                    return;
-                  }
-                  const parent = img.parentElement;
-                  if (parent && parent !== el) {
-                    const isFigure = parent.tagName === 'FIGURE';
-                    const isImageOnlyBlock =
-                      (parent.tagName === 'P' || parent.tagName === 'DIV') &&
-                      !(parent.textContent || '').trim() &&
-                      parent.querySelectorAll('img').length === 1;
-                    if (isFigure || isImageOnlyBlock) {
-                      parent.remove();
+                    if (!img || !el || !el.contains(img)) {
+                      clearSelectedImage();
+                      return;
+                    }
+                    const parent = img.parentElement;
+                    if (parent && parent !== el) {
+                      const isFigure = parent.tagName === 'FIGURE';
+                      const isImageOnlyBlock =
+                        (parent.tagName === 'P' || parent.tagName === 'DIV') &&
+                        !(parent.textContent || '').trim() &&
+                        parent.querySelectorAll('img').length <= 1;
+                      if ((isFigure || isImageOnlyBlock) && parent.querySelectorAll('img').length <= 1) {
+                        parent.remove();
+                      } else {
+                        img.remove();
+                        stripWhitespaceNodesInContainer(parent);
+                      }
                     } else {
                       img.remove();
                     }
-                  } else {
-                    img.remove();
-                  }
-                  clearSelectedImage();
-                  emitChange(true);
-                }}
-                aria-label="이미지 삭제"
-                className="inline-flex items-center gap-0.5 h-7 px-2 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 text-[11px] font-bold transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
-              >
-                <X className="w-3 h-3" />
-                <span>삭제</span>
-              </button>
+                    clearSelectedImage();
+                    emitChange(true);
+                  }}
+                  aria-label="이미지 삭제"
+                  className="inline-flex items-center gap-0.5 h-7 px-2 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 text-[11px] font-bold transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                >
+                  <X className="w-3 h-3" />
+                  <span>삭제</span>
+                </button>
+              </div>
             </div>
           </>
         )}
@@ -941,6 +1282,8 @@ const RichTextEditor: React.FC<Props> = ({
       </div>
     </div>
   );
-};
+});
+
+RichTextEditor.displayName = 'RichTextEditor';
 
 export default RichTextEditor;

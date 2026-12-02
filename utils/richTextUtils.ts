@@ -59,6 +59,7 @@ const SAFE_STYLE_PROPS = new Set([
   'margin-left',
   'margin-right',
   'display',
+  'vertical-align',
   'line-height',
 ]);
 
@@ -249,15 +250,19 @@ export const sanitizeRichHtml = (rawHtml: string): string => {
 
 export const stripHtmlToPlainText = (raw?: string): string => {
   if (!raw) return '';
-  if (!hasHtmlTags(raw)) return raw.trim();
+  if (!hasHtmlTags(raw)) return raw.replace(/\s+/g, ' ').trim();
+
+  const spacedHtml = raw
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/(p|div|li|h[1-6]|blockquote|figure|figcaption|tr|td|th)>/gi, '</$1> ');
 
   if (typeof window !== 'undefined' && typeof DOMParser !== 'undefined') {
-    const doc = new DOMParser().parseFromString(raw, 'text/html');
+    const doc = new DOMParser().parseFromString(spacedHtml, 'text/html');
     const text = (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
     return text;
   }
 
-  return raw
+  return spacedHtml
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')

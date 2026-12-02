@@ -35,6 +35,7 @@ import { updateSupabaseCredentials, clearAdminSessionToken, isSupabaseConfigured
 import { setCloudinaryConfig, getCloudinaryConfig } from './services/uploadService';
 import { debounce } from './utils/debounce';
 import { getFreshImageUrl } from './utils/imageUtils';
+import { normalizeProductFiveStarText, replaceFiveStarWithLuxuryHotel } from './utils/productDisplayUtils';
 import CustomDialogHost from './components/CustomDialogHost';
 import BackButton from './components/BackButton';
 import { appAlert } from './services/dialogService';
@@ -182,17 +183,17 @@ const App: React.FC = () => {
                 }
                 return item;
               });
-              return { ...p, costItems: updatedItems };
+              return normalizeProductFiveStarText({ ...p, costItems: updatedItems });
             }
-            return p;
+            return normalizeProductFiveStarText(p);
           });
-          return mergeMissingNewPresets(updated);
+          return mergeMissingNewPresets(updated).map((p) => normalizeProductFiveStarText(p));
         }
       } catch {
         // fallback
       }
     }
-    return INITIAL_PRODUCTS;
+    return INITIAL_PRODUCTS.map((p) => normalizeProductFiveStarText(p));
   });
   const [videos, setVideos] = useState<VideoItem[]>(() => {
     try {
@@ -480,7 +481,11 @@ const App: React.FC = () => {
   const [recommendedDiscountPopup, setRecommendedDiscountPopup] = useState<RecommendedDiscountPopup>(() => {
     try {
       const saved = localStorage.getItem('mango_recommended_discount_popup_db');
-      return saved ? { ...INITIAL_RECOMMENDED_DISCOUNT_POPUP, ...JSON.parse(saved) } : INITIAL_RECOMMENDED_DISCOUNT_POPUP;
+      const base = saved ? { ...INITIAL_RECOMMENDED_DISCOUNT_POPUP, ...JSON.parse(saved) } : INITIAL_RECOMMENDED_DISCOUNT_POPUP;
+      return {
+        ...base,
+        benefitSummary: replaceFiveStarWithLuxuryHotel(base.benefitSummary || ''),
+      };
     } catch {
       return INITIAL_RECOMMENDED_DISCOUNT_POPUP;
     }
@@ -895,9 +900,10 @@ const App: React.FC = () => {
           }
           if (Array.isArray(data.products) && data.products.length > 0) {
             const alreadyHasCloudPresets = data.products.some((p: Product) => isNewPresetProductId(String(p.id)));
-            const finalProducts = alreadyHasCloudPresets
+            const mergedProducts = alreadyHasCloudPresets
               ? data.products
               : mergeMissingNewPresets(data.products);
+            const finalProducts = mergedProducts.map((p: Product) => normalizeProductFiveStarText(p));
             setProducts(finalProducts);
             try {
               localStorage.setItem('mango_products_db', JSON.stringify(finalProducts));
@@ -935,7 +941,11 @@ const App: React.FC = () => {
             setPopup(data.popup);
           }
           if ((data as any).recommendedDiscountPopup) {
-            const loadedRecPopup = { ...INITIAL_RECOMMENDED_DISCOUNT_POPUP, ...(data as any).recommendedDiscountPopup };
+            const mergedRecPopup = { ...INITIAL_RECOMMENDED_DISCOUNT_POPUP, ...(data as any).recommendedDiscountPopup };
+            const loadedRecPopup = {
+              ...mergedRecPopup,
+              benefitSummary: replaceFiveStarWithLuxuryHotel(mergedRecPopup.benefitSummary || ''),
+            };
             setRecommendedDiscountPopup(loadedRecPopup);
             try {
               localStorage.setItem('mango_recommended_discount_popup_db', JSON.stringify(loadedRecPopup));
@@ -1175,6 +1185,7 @@ const App: React.FC = () => {
   }, [users]);
 
   const [selectedProduct, setSelectedProduct] = useState<Product | undefined>(undefined);
+  const [quotationPersonCount, setQuotationPersonCount] = useState<number>(2);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
   const [viewingHomePostId, setViewingHomePostId] = useState<string | null>(null);
   const [likedHomePostIds, setLikedHomePostIds] = useState<Record<string, boolean>>({});
@@ -1424,10 +1435,13 @@ const App: React.FC = () => {
     return false;
   }, [user]);
 
-  const handleProductClick = async (id: string) => {
+  const handleProductClick = async (id: string, personCount?: number) => {
     if (!(await requireMemberLoginForQuotation())) return;
     const product = products.find(p => p.id === id);
-    if (product) setSelectedProduct(product);
+    if (product) {
+      setQuotationPersonCount(personCount && personCount >= 1 ? personCount : 2);
+      setSelectedProduct(product);
+    }
   };
   const handleMenuClick = (label: string) => {
     navigateTo('category', label);
@@ -1895,7 +1909,7 @@ const App: React.FC = () => {
         <ProductDetailModal
           product={detailProduct}
           onClose={() => setDetailProduct(null)}
-          onOpenQuotation={(id) => void handleProductClick(id)}
+          onOpenQuotation={(id, count) => void handleProductClick(id, count)}
         />
       )}
 
@@ -1918,6 +1932,7 @@ const App: React.FC = () => {
       {selectedProduct && (
         <QuotationModal
           product={selectedProduct}
+          initialPersonCount={quotationPersonCount}
           onClose={() => { setSelectedProduct(undefined); }}
           isAdmin={isAdmin}
           isLoggedIn={Boolean(user)}

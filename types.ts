@@ -25,6 +25,42 @@ export interface ProductCostBreakdownItem {
   days?: number; // 직접 지정 일수 (미입력 시 여행 기간 일수 자동 적용)
 }
 
+export type ProductHighlightIconKey =
+  | 'calendar'
+  | 'golf'
+  | 'shield'
+  | 'car'
+  | 'hotel'
+  | 'guide'
+  | 'utensils'
+  | 'sparkles';
+
+export interface ProductHighlightItem {
+  iconKey?: ProductHighlightIconKey;
+  label: string;
+}
+
+export interface ProductItineraryDay {
+  day: number;
+  title?: string;
+  activities: string[];
+  images?: string[];
+  description?: string;
+}
+
+export interface ProductCorePoints {
+  keyPoint?: string;
+  golfCourse?: string;
+  hotelStay?: string;
+  vehicleCare?: string;
+}
+
+export interface ProductBookingNotices {
+  reservationNotice?: string;
+  cancellationPolicy?: string;
+  roundingNotice?: string;
+}
+
 export interface Product {
   id: string;
   title: string;
@@ -34,11 +70,15 @@ export interface Product {
   location: string;
   duration: string;
   type: 'golf' | 'tour' | 'hotel';
-  itinerary?: Array<{ day: number; activities: string[] }>;
+  itinerary?: ProductItineraryDay[];
   detailImages?: string[];
   detailContent?: string;
   inclusions?: string; // 포함 사항
   exclusions?: string; // 불포함 사항
+  hashtags?: string[]; // 상단 해시태그 (#호치민명문골프 등)
+  highlightSummary?: ProductHighlightItem[]; // 상단 핵심 요약 아이콘 바 (5~6개)
+  corePoints?: ProductCorePoints; // 핵심 포인트 4종 상세 (핵심포인트/골프장/호텔/차량)
+  bookingNotices?: ProductBookingNotices; // 예약 시 유의사항 / 특별약관·취소규정 / 라운딩 주의사항
   costItems?: ProductCostBreakdownItem[]; // 여행 경비 내역 (Estimated Cost) 항목 및 금액
 }
 
