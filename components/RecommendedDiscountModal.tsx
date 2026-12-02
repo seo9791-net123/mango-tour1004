@@ -211,7 +211,6 @@ const RecommendedDiscountModal: React.FC<ModalProps> = ({
   return (
     <div
       className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 animate-fade-in"
-      onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="추천상품 할인 특가 안내"

@@ -3444,12 +3444,10 @@ export const TripPlanner: React.FC<Props> = ({
         <div 
           className="fixed inset-0 bg-black/55 z-[10002] flex items-end md:items-center justify-center p-0 md:p-4 backdrop-blur-sm animate-fade-in overflow-hidden overscroll-contain select-text font-sans break-keep"
           style={{ touchAction: 'pan-y', overscrollBehavior: 'contain' }}
-          onClick={() => { setShowInquiryModal(false); setInquirySuccess(false); }}
         >
           <div 
             className="bg-white rounded-t-3xl md:rounded-[20px] max-w-none md:max-w-lg w-full max-w-full max-h-[90vh] relative shadow-2xl animate-ios-sheet-up flex flex-col overflow-hidden box-border"
             style={{ touchAction: 'pan-y', overscrollBehavior: 'contain' }}
-            onClick={(e) => e.stopPropagation()}
           >
             {/* Mobile Drag Handle */}
             <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mt-2.5 mb-1 md:hidden shrink-0"></div>
@@ -3657,12 +3655,10 @@ export const TripPlanner: React.FC<Props> = ({
         <div 
           className="fixed inset-0 bg-black/55 z-[10002] flex items-end md:items-center justify-center p-0 md:p-4 backdrop-blur-sm animate-fade-in overflow-hidden overscroll-contain font-sans break-keep"
           style={{ touchAction: 'pan-y', overscrollBehavior: 'contain' }}
-          onClick={() => setShowKakaoModal(false)}
         >
           <div 
             className="bg-white rounded-t-3xl md:rounded-[20px] max-w-none md:max-w-xl w-full max-w-full max-h-[90vh] px-4 py-4 md:p-6 relative shadow-2xl animate-ios-sheet-up m-0 md:my-6 overflow-x-hidden overflow-y-auto overscroll-contain box-border"
             style={{ touchAction: 'pan-y', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch' }}
-            onClick={(e) => e.stopPropagation()}
           >
             {/* Mobile Drag Handle */}
             <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-3 md:hidden"></div>
@@ -3910,11 +3906,9 @@ export const TripPlanner: React.FC<Props> = ({
       {showGolfModal && (
         <div
           className="fixed inset-0 bg-black/55 z-[10002] flex items-end md:items-center justify-center p-0 md:p-4 backdrop-blur-sm animate-fade-in overflow-hidden font-sans break-keep"
-          onClick={() => setShowGolfModal(false)}
         >
           <div
             className="bg-white rounded-t-3xl md:rounded-[20px] max-w-none md:max-w-3xl w-full max-h-[90vh] p-0 md:p-6 relative shadow-2xl animate-ios-sheet-up m-0 md:my-6 flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
           >
             {/* Mobile Drag Handle */}
             <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mt-2.5 mb-1 md:hidden shrink-0"></div>
@@ -4165,11 +4159,9 @@ export const TripPlanner: React.FC<Props> = ({
       {customizingOption && (
         <div
           className="fixed inset-0 bg-black/55 z-[10002] flex items-end md:items-center justify-center p-0 md:p-4 backdrop-blur-sm animate-fade-in overflow-hidden font-sans break-keep"
-          onClick={() => setCustomizingOption(null)}
         >
           <div
             className="bg-white rounded-t-3xl md:rounded-[20px] max-w-none md:max-w-3xl w-full max-h-[90vh] p-0 md:p-6 relative shadow-2xl animate-ios-sheet-up m-0 md:my-6 flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
           >
             {/* Mobile Drag Handle */}
             <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mt-2.5 mb-1 md:hidden shrink-0"></div>
@@ -4468,11 +4460,9 @@ export const TripPlanner: React.FC<Props> = ({
       {diyChangingRoundIndex !== null && (
         <div
           className="fixed inset-0 bg-black/55 z-[10002] flex items-end md:items-center justify-center p-0 md:p-4 backdrop-blur-sm animate-fade-in overflow-hidden font-sans break-keep"
-          onClick={() => setDiyChangingRoundIndex(null)}
         >
           <div
             className="bg-white rounded-t-3xl md:rounded-[20px] max-w-none md:max-w-2xl w-full max-h-[90vh] p-0 md:p-6 relative shadow-2xl animate-ios-sheet-up m-0 md:my-6 flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
           >
             {/* Mobile Drag Handle */}
             <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mt-2.5 mb-1 md:hidden shrink-0"></div>
@@ -4555,11 +4545,9 @@ export const TripPlanner: React.FC<Props> = ({
       {showScheduleModal && (
         <div
           className="fixed inset-0 bg-black/40 z-[10002] flex items-end md:items-center justify-center p-0 md:p-4 backdrop-blur-xs animate-fade-in overflow-hidden overscroll-contain font-sans break-keep"
-          onClick={() => setShowScheduleModal(false)}
         >
           <div
             className="bg-white rounded-t-3xl md:rounded-[20px] max-w-none md:max-w-md w-full max-h-[90vh] px-5 pt-2 pb-6 md:p-6 shadow-2xl animate-ios-sheet-up space-y-4 overflow-y-auto overscroll-contain"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-1 md:hidden shrink-0" />
             <div className="flex items-center justify-between pb-3 border-b border-black/[0.06]">
@@ -4616,11 +4604,9 @@ export const TripPlanner: React.FC<Props> = ({
       {showActivityModal === 'golf' && (
         <div
           className="fixed inset-0 bg-black/40 z-[10002] flex items-end md:items-center justify-center p-0 md:p-4 backdrop-blur-xs animate-fade-in overflow-hidden font-sans break-keep"
-          onClick={() => setShowActivityModal(null)}
         >
           <div
             className="bg-white rounded-t-3xl md:rounded-[20px] max-w-none md:max-w-2xl w-full max-h-[90vh] p-0 md:p-6 relative shadow-2xl animate-ios-sheet-up flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mt-2.5 mb-1 md:hidden shrink-0" />
             <div className="flex items-center justify-between px-5 py-3 md:px-0 md:pt-0 md:pb-3 border-b border-black/[0.06] bg-white sticky top-0 z-10">
@@ -4783,11 +4769,9 @@ export const TripPlanner: React.FC<Props> = ({
       {showActivityModal === 'tour' && (
         <div
           className="fixed inset-0 bg-black/40 z-[10002] flex items-end md:items-center justify-center p-0 md:p-4 backdrop-blur-xs animate-fade-in overflow-hidden font-sans break-keep"
-          onClick={() => setShowActivityModal(null)}
         >
           <div
             className="bg-white rounded-t-3xl md:rounded-[20px] max-w-none md:max-w-2xl w-full max-h-[90vh] p-0 md:p-6 relative shadow-2xl animate-ios-sheet-up flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mt-2.5 mb-1 md:hidden shrink-0" />
             <div className="flex items-center justify-between px-5 py-3 md:px-0 md:pt-0 md:pb-3 border-b border-black/[0.06] bg-white sticky top-0 z-10">
@@ -4876,11 +4860,9 @@ export const TripPlanner: React.FC<Props> = ({
       {showHotelModal && (
         <div
           className="fixed inset-0 bg-black/40 z-[10002] flex items-end md:items-center justify-center p-0 md:p-4 backdrop-blur-xs animate-fade-in overflow-hidden font-sans break-keep"
-          onClick={() => setShowHotelModal(false)}
         >
           <div
             className="bg-white rounded-t-3xl md:rounded-[20px] max-w-none md:max-w-2xl w-full max-h-[90vh] p-0 md:p-6 relative shadow-2xl animate-ios-sheet-up flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mt-2.5 mb-1 md:hidden shrink-0" />
             <div className="flex items-center justify-between px-5 py-3 md:px-0 md:pt-0 md:pb-3 border-b border-black/[0.06] bg-white sticky top-0 z-10">
@@ -4991,11 +4973,9 @@ export const TripPlanner: React.FC<Props> = ({
       {showVehicleModal && (
         <div
           className="fixed inset-0 bg-black/40 z-[10002] flex items-end md:items-center justify-center p-0 md:p-4 backdrop-blur-xs animate-fade-in overflow-hidden font-sans break-keep"
-          onClick={() => setShowVehicleModal(false)}
         >
           <div
             className="bg-white rounded-t-3xl md:rounded-[20px] max-w-none md:max-w-2xl w-full max-h-[90vh] p-0 md:p-6 relative shadow-2xl animate-ios-sheet-up flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mt-2.5 mb-1 md:hidden shrink-0" />
             <div className="flex items-center justify-between px-5 py-3 md:px-0 md:pt-0 md:pb-3 border-b border-black/[0.06] bg-white sticky top-0 z-10">
@@ -5110,11 +5090,9 @@ export const TripPlanner: React.FC<Props> = ({
       {showDinnerModal && (
         <div
           className="fixed inset-0 bg-black/40 z-[10002] flex items-end md:items-center justify-center p-0 md:p-4 backdrop-blur-xs animate-fade-in overflow-hidden font-sans break-keep"
-          onClick={() => setShowDinnerModal(false)}
         >
           <div
             className="bg-white rounded-t-3xl md:rounded-[20px] p-0 md:p-6 max-w-2xl w-full max-h-[90vh] shadow-2xl animate-ios-sheet-up flex flex-col justify-between overflow-hidden"
-            onClick={e => e.stopPropagation()}
           >
             <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mt-2.5 mb-1 md:hidden shrink-0" />
             {/* Header */}
@@ -5368,11 +5346,9 @@ export const TripPlanner: React.FC<Props> = ({
       {submissionNotice && (
         <div
           className="fixed inset-0 bg-black/55 z-[10006] flex items-center justify-center p-4 backdrop-blur-sm animate-fade-in font-sans break-keep"
-          onClick={() => setSubmissionNotice(null)}
         >
           <div
             className="bg-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-4 animate-scale-in"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className={`w-14 h-14 rounded-full mx-auto flex items-center justify-center text-2xl font-bold ${
               submissionNotice.type === 'success' ? 'bg-emerald-100 text-[#0A7E54]' : 'bg-red-100 text-red-600'
@@ -5398,12 +5374,10 @@ export const TripPlanner: React.FC<Props> = ({
         <div
           className="quotation-vertical-only fixed inset-0 w-full max-w-full bg-black/55 z-[10000] flex items-end md:items-center justify-center p-0 md:p-4 backdrop-blur-sm print:backdrop-blur-none overflow-hidden overscroll-contain animate-fade-in print:p-0 print:block print:bg-white print:static print:overflow-visible pt-safe"
           style={{ touchAction: 'pan-y', overscrollBehaviorX: 'none' }}
-          onClick={() => setShowQuotePreviewModal(false)}
         >
           <div
             className="bg-[#F2F2F7] w-full max-w-full md:max-w-4xl max-h-[92vh] md:h-auto md:max-h-[94vh] rounded-t-3xl md:rounded-[20px] shadow-2xl relative flex flex-col overflow-hidden md:my-auto animate-ios-sheet-up print:block print:overflow-visible print:h-auto print:max-h-none print:max-w-none print:my-0 print:shadow-none print:bg-white print:w-full print:rounded-none"
             style={{ touchAction: 'pan-y', overscrollBehaviorX: 'none' }}
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mt-2.5 mb-1 md:hidden no-print shrink-0" />
             {/* Top Control Bar inside Modal (no-print) */}

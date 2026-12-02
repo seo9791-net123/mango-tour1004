@@ -13,6 +13,7 @@ import RecommendedDiscountModal, {
 interface Props {
   category: string;
   products: Product[];
+  isLoading?: boolean;
   onProductClick: (id: string) => void;
   onProductPreview?: (product: Product) => void;
   onBack?: () => void;
@@ -21,7 +22,8 @@ interface Props {
   recommendedDiscountPopup?: RecommendedDiscountPopup;
 }
 
-type DurationFilterKey = '3박5일' | '4박6일' | '5박7일';
+type DurationFilterKey = '전체' | '3박 5일' | '4박 6일' | '5박 7일';
+type TypeFilterKey = '전체' | 'golf' | 'tour' | 'hotel';
 
 const normalizeDuration = (duration?: string): string =>
   (duration || '').replace(/\s+/g, '');
@@ -30,14 +32,35 @@ const DURATION_OPTIONS: Array<{
   key: DurationFilterKey;
   label: string;
 }> = [
-  { key: '3박5일', label: '3박5일' },
-  { key: '4박6일', label: '4박6일' },
-  { key: '5박7일', label: '5박7일' },
+  { key: '전체', label: '전체 일정' },
+  { key: '3박 5일', label: '3박 5일' },
+  { key: '4박 6일', label: '4박 6일' },
+  { key: '5박 7일', label: '5박 7일' },
+];
+
+const TYPE_OPTIONS: Array<{
+  key: TypeFilterKey;
+  label: string;
+}> = [
+  { key: '전체', label: '전체 유형' },
+  { key: 'golf', label: '골프' },
+  { key: 'tour', label: '관광' },
+  { key: 'hotel', label: '호텔&빌라' },
 ];
 
 const DurationIcon: React.FC<{ optionKey: DurationFilterKey; active: boolean }> = ({ optionKey, active }) => {
   const accent = active ? 'text-gold-300' : 'text-gold-600';
-  if (optionKey === '3박5일') {
+  if (optionKey === '전체') {
+    return (
+      <svg className={`w-4 h-4 shrink-0 ${accent}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </svg>
+    );
+  }
+  if (optionKey === '3박 5일') {
     return (
       <svg className={`w-4 h-4 shrink-0 ${accent}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="4" width="18" height="17" rx="2.5" />
@@ -46,7 +69,7 @@ const DurationIcon: React.FC<{ optionKey: DurationFilterKey; active: boolean }> 
       </svg>
     );
   }
-  if (optionKey === '4박6일') {
+  if (optionKey === '4박 6일') {
     return (
       <svg className={`w-4 h-4 shrink-0 ${accent}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="4" width="18" height="17" rx="2.5" />
@@ -67,6 +90,7 @@ const DurationIcon: React.FC<{ optionKey: DurationFilterKey; active: boolean }> 
 const CategoryPage: React.FC<Props> = ({
   category,
   products,
+  isLoading = false,
   onProductClick,
   onProductPreview,
   isLoggedIn,
@@ -74,14 +98,18 @@ const CategoryPage: React.FC<Props> = ({
   recommendedDiscountPopup
 }) => {
   const [selectedDetail, setSelectedDetail] = useState<PageSection | null>(null);
-  const [selectedDuration, setSelectedDuration] = useState<DurationFilterKey>('3박5일');
+  const [selectedDuration, setSelectedDuration] = useState<DurationFilterKey>('전체');
+  const [selectedRegion, setSelectedRegion] = useState<string>('전체');
+  const [selectedType, setSelectedType] = useState<TypeFilterKey>('전체');
   const [showDiscountPopup, setShowDiscountPopup] = useState(false);
 
   const isRecommendedCategory = category === '추천 상품';
 
-  // Reset duration filter when entering or changing category & check discount popup
+  // Reset filters when entering or changing category & check discount popup
   useEffect(() => {
-    setSelectedDuration('3박5일');
+    setSelectedDuration('전체');
+    setSelectedRegion('전체');
+    setSelectedType('전체');
     if (
       category === '추천 상품' &&
       recommendedDiscountPopup?.isActive &&
@@ -114,12 +142,48 @@ const CategoryPage: React.FC<Props> = ({
     };
   }, [selectedDetail, showDiscountPopup]);
 
+  const regionOptions = useMemo(() => {
+    const uniqueRegions = Array.from(
+      new Set(
+        products
+          .map((p) => (p.location || '').trim())
+          .filter((loc) => loc.length > 0)
+      )
+    );
+    return ['전체', ...uniqueRegions];
+  }, [products]);
+
   const filteredProducts = useMemo(() => {
-    if (!isRecommendedCategory) {
-      return products;
-    }
-    return products.filter((p) => normalizeDuration(p.duration) === selectedDuration);
-  }, [products, isRecommendedCategory, selectedDuration]);
+    return products.filter((p) => {
+      if (selectedDuration !== '전체') {
+        if (normalizeDuration(p.duration) !== normalizeDuration(selectedDuration)) {
+          return false;
+        }
+      }
+      if (selectedRegion !== '전체') {
+        if ((p.location || '').trim() !== selectedRegion) {
+          return false;
+        }
+      }
+      if (isRecommendedCategory && selectedType !== '전체') {
+        if (p.type !== selectedType) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [products, isRecommendedCategory, selectedDuration, selectedRegion, selectedType]);
+
+  const hasActiveFilters =
+    selectedDuration !== '전체' ||
+    selectedRegion !== '전체' ||
+    (isRecommendedCategory && selectedType !== '전체');
+
+  const handleResetFilters = () => {
+    setSelectedDuration('전체');
+    setSelectedRegion('전체');
+    setSelectedType('전체');
+  };
 
   const handlePreviewClick = async (product: Product) => {
     if (onProductPreview) {
@@ -146,73 +210,155 @@ const CategoryPage: React.FC<Props> = ({
   return (
     <div className="pt-0 md:pt-3 pb-0 bg-[#F2F2F7]">
       <div className="max-w-7xl mx-auto px-0 md:px-4">
-        {/* Header: Duration Segmented Tabs + Title */}
+        {/* Header: Duration / Region / Type Filters + Title */}
         <div className="flex flex-col gap-3 mb-3 md:mb-5 px-3 md:px-0 pt-2.5 md:pt-0">
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            {isRecommendedCategory ? (
-              <div
-                role="tablist"
-                aria-label="여행 일정별 상품 필터"
-                className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 flex-1 sm:flex-initial min-w-0"
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base xs:text-lg sm:text-xl font-extrabold tracking-tight text-gray-900 flex items-center gap-2">
+              <span>{category}</span>
+              <span className="text-xs font-semibold text-[#0A7E54] bg-[#ECFDF5] px-2.5 py-0.5 rounded-full tabular-nums">
+                {filteredProducts.length}개 상품
+              </span>
+            </h2>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="text-xs font-semibold text-[#0A7E54] hover:text-[#086945] underline underline-offset-2 cursor-pointer"
               >
-                {DURATION_OPTIONS.map((opt) => {
-                  const isActive = selectedDuration === opt.key;
-                  return (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => setSelectedDuration(opt.key)}
-                      className={`group relative flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl transition-all duration-200 whitespace-nowrap shrink-0 active:scale-95 cursor-pointer shadow-sm ${
-                        isActive
-                          ? 'bg-[#0A7E54] text-white'
-                          : 'bg-white text-[#3A3A3C] hover:bg-[#ECFDF5]'
-                      }`}
-                    >
-                      <span
-                        className={`w-6 h-6 sm:w-7 sm:h-7 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                          isActive
-                            ? 'bg-white/15 text-white'
-                            : 'bg-[#ECFDF5] text-[#0A7E54]'
-                        }`}
-                      >
-                        <DurationIcon optionKey={opt.key} active={isActive} />
-                      </span>
-                      <span className={`text-xs sm:text-sm font-bold tracking-tight leading-none ${isActive ? 'text-white' : 'text-gray-900'}`}>
-                        {opt.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <h2 className="text-lg xs:text-xl font-extrabold tracking-tight text-gray-900">
-                {category}
-                <span className="text-xs font-medium text-[#8E8E93] ml-1.5 xs:ml-2 tabular-nums">
-                  ({filteredProducts.length}개)
-                </span>
-              </h2>
+                필터 초기화
+              </button>
             )}
           </div>
 
-          {isRecommendedCategory && (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-              <h2 className="text-base xs:text-lg sm:text-xl font-extrabold tracking-tight text-gray-900 flex items-center gap-2">
-                <span>{category}</span>
-                <span className="text-xs sm:text-sm font-semibold text-[#0A7E54] bg-[#ECFDF5] px-2.5 py-0.5 rounded-full">
-                  {selectedDuration} 일정
-                </span>
-              </h2>
+          {/* 1. Duration Segmented Tabs (전체, 3박 5일, 4박 6일, 5박 7일) */}
+          <div
+            role="tablist"
+            aria-label="여행 일정별 상품 필터"
+            className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 min-w-0"
+          >
+            {DURATION_OPTIONS.map((opt) => {
+              const isActive = selectedDuration === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setSelectedDuration(opt.key)}
+                  className={`group relative flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl transition-all duration-200 whitespace-nowrap shrink-0 active:scale-95 cursor-pointer shadow-sm ${
+                    isActive
+                      ? 'bg-[#0A7E54] text-white'
+                      : 'bg-white text-[#3A3A3C] hover:bg-[#ECFDF5]'
+                  }`}
+                >
+                  <span
+                    className={`w-6 h-6 sm:w-7 sm:h-7 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                      isActive
+                        ? 'bg-white/15 text-white'
+                        : 'bg-[#ECFDF5] text-[#0A7E54]'
+                    }`}
+                  >
+                    <DurationIcon optionKey={opt.key} active={isActive} />
+                  </span>
+                  <span className={`text-xs sm:text-sm font-bold tracking-tight leading-none ${isActive ? 'text-white' : 'text-gray-900'}`}>
+                    {opt.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 2. Region & Type Filters */}
+          {(regionOptions.length > 1 || isRecommendedCategory) && (
+            <div className="bg-white rounded-2xl border border-black/[0.06] p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 shadow-xs">
+              {regionOptions.length > 1 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5 sm:pb-0">
+                  <span className="text-[11px] font-bold text-[#8E8E93] shrink-0 mr-1">지역</span>
+                  {regionOptions.map((region) => {
+                    const active = selectedRegion === region;
+                    return (
+                      <button
+                        key={region}
+                        type="button"
+                        onClick={() => setSelectedRegion(region)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
+                          active
+                            ? 'bg-[#0A7E54] text-white'
+                            : 'bg-[#F2F2F7] text-[#3A3A3C] hover:bg-[#ECFDF5] hover:text-[#0A7E54]'
+                        }`}
+                      >
+                        {region === '전체' ? '전체 지역' : region}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {isRecommendedCategory && (
+                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide sm:border-l sm:border-black/[0.08] sm:pl-4 pb-0.5 sm:pb-0">
+                  <span className="text-[11px] font-bold text-[#8E8E93] shrink-0 mr-1">유형</span>
+                  {TYPE_OPTIONS.map((t) => {
+                    const active = selectedType === t.key;
+                    return (
+                      <button
+                        key={t.key}
+                        type="button"
+                        onClick={() => setSelectedType(t.key)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
+                          active
+                            ? 'bg-gray-900 text-white'
+                            : 'bg-[#F2F2F7] text-[#3A3A3C] hover:bg-gray-200'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>
 
-        {filteredProducts.length === 0 ? (
+        {isLoading && products.length === 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 min-[769px]:grid-cols-3 lg:grid-cols-4 gap-2.5 md:gap-4 min-[769px]:gap-5">
+            {Array.from({ length: 4 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm overflow-hidden animate-pulse"
+              >
+                <div className="h-44 xs:h-48 w-full bg-gray-200" />
+                <div className="p-4 sm:p-5 space-y-3">
+                  <div className="h-3 w-20 bg-gray-200 rounded" />
+                  <div className="h-5 w-4/5 bg-gray-200 rounded" />
+                  <div className="h-3 w-full bg-gray-100 rounded" />
+                  <div className="h-10 w-full bg-gray-200 rounded-2xl mt-2" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : filteredProducts.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-14 xs:py-16 text-[#8E8E93] bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm px-5 text-center">
             <span className="text-3xl mb-3">⛳️</span>
-            <p className="text-sm font-bold text-gray-900">해당 조건에 등록된 상품이 없습니다.</p>
-            <p className="text-xs text-[#8E8E93] mt-1">다른 일정을 선택하시거나 카카오톡 채널로 맞춤 견적을 문의해 주세요.</p>
+            <p className="text-sm font-bold text-gray-900">
+              {products.length === 0
+                ? '등록된 추천 상품 데이터가 없습니다.'
+                : '선택하신 조건에 맞는 상품이 없습니다.'}
+            </p>
+            <p className="text-xs text-[#8E8E93] mt-1">
+              {products.length === 0
+                ? '구글 시트(VITE_PRODUCTS_SHEET_URL) 상품 데이터를 확인하거나 카카오톡 채널로 문의해 주세요.'
+                : '다른 일정, 지역 또는 유형을 선택하시거나 필터를 초기화해 주세요.'}
+            </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="mt-4 px-4 py-2 rounded-xl bg-[#0A7E54] text-white text-xs font-bold hover:bg-[#086945] transition cursor-pointer"
+              >
+                전체 상품 보기
+              </button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 min-[769px]:grid-cols-3 lg:grid-cols-4 gap-2.5 md:gap-4 min-[769px]:gap-5">
@@ -238,9 +384,11 @@ const CategoryPage: React.FC<Props> = ({
                     }}
                     className="w-full h-full object-cover group-hover:scale-105 transition duration-500" 
                   />
-                  <div className="absolute top-3 right-3 bg-black/55 backdrop-blur-md text-white text-[11px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">
-                    {product.duration}
-                  </div>
+                  {product.duration && (
+                    <div className="absolute top-3 right-3 bg-black/55 backdrop-blur-md text-white text-[11px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">
+                      {product.duration}
+                    </div>
+                  )}
                 </button>
                 <div className="p-4 sm:p-5 flex flex-col flex-1">
                   <div className="flex items-center justify-between gap-2 mb-1.5">

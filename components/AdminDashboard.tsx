@@ -5686,11 +5686,9 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
             {iconPickerTarget && (
               <div
                 className="fixed inset-0 z-[10000] bg-black/70 backdrop-blur-sm flex items-center justify-center p-0 md:p-4 overflow-y-auto"
-                onClick={() => setIconPickerTarget(null)}
               >
                 <div
                   className="bg-white max-w-none md:max-w-md w-full rounded-none md:rounded-3xl h-full md:h-auto overflow-y-auto px-3 py-4 md:p-6 shadow-2xl border-0 md:border md:border-emerald-200 space-y-4 animate-scale-in"
-                  onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex justify-between items-center border-b pb-3 gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -8034,12 +8032,10 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
       {showPopupFullscreen && popup.image && (
         <div 
           className="fixed inset-0 z-[10010] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-0 md:p-4 animate-fade-in select-none"
-          onClick={() => setShowPopupFullscreen(false)}
         >
           {/* Top Control Bar */}
           <div 
             className="absolute top-4 left-4 right-4 z-20 flex items-center justify-between gap-3"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="bg-white/10 backdrop-blur-md text-white px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-2 border border-white/20">
               <span className="text-gold-300">📢 팝업 공지 이미지 원본 보기</span>
@@ -8128,7 +8124,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
           </div>
 
           <div className="absolute bottom-4 text-center text-white/50 text-xs pointer-events-none">
-            더블클릭으로 200% 확대 / 확대 후 마우스 드래그로 이동 / 바깥 영역 클릭 시 닫힙니다.
+            더블클릭으로 200% 확대 / 확대 후 마우스 드래그로 이동 / 우측 상단 ✕ 버튼으로 닫기
           </div>
         </div>
       )}
@@ -8137,22 +8133,17 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
       {showPopupLivePreview && (
         <div 
           className="fixed inset-0 z-[10008] bg-black/75 backdrop-blur-md flex flex-col items-center justify-center p-4 animate-fade-in"
-          onClick={() => setShowPopupLivePreview(false)}
         >
           {/* Header Banner */}
           <div 
             className="mb-3 md:mb-4 bg-gold-400 text-deepgreen px-3 md:px-5 py-1.5 md:py-2 rounded-full font-black text-xs flex items-center gap-2 shadow-xl border border-gold-300 shrink-0"
-            onClick={(e) => e.stopPropagation()}
           >
             <span>📱</span> [실제 방문자 화면 미리보기] 모드
-            <span className="opacity-50">|</span>
-            <span className="text-[11px] font-bold">배경 클릭 시 닫힙니다</span>
           </div>
 
           {/* Exact Visitor Popup Simulation */}
           <div 
             className="bg-white rounded-3xl md:rounded-[2.5rem] overflow-hidden shadow-2xl w-[80%] md:w-full md:max-w-sm max-h-[80vh] md:max-h-[90vh] h-auto flex flex-col animate-scale-in border border-white/30 relative overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
           >
             {/* Close X */}
             <button
@@ -8258,11 +8249,9 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
       {imagePickerTarget && (
         <div
           className="fixed inset-0 z-[10002] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-fade-in"
-          onClick={() => setImagePickerTarget(null)}
         >
           <div
             className="bg-white w-full max-w-3xl max-h-[88vh] rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-gray-200 animate-scale-in"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="bg-deepgreen text-white px-5 py-4 flex items-center justify-between gap-3">
               <div>

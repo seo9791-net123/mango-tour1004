@@ -435,12 +435,10 @@ const QuotationModal: React.FC<Props> = ({
     <div
       className="quotation-vertical-only fixed inset-0 w-full max-w-full bg-black/55 z-[10000] flex items-end md:items-center justify-center p-0 md:p-4 backdrop-blur-sm print:backdrop-blur-none overflow-hidden overscroll-contain animate-fade-in print:p-0 print:block print:bg-white print:static print:overflow-visible pt-safe"
       style={{ touchAction: 'pan-y', overscrollBehaviorX: 'none' }}
-      onClick={onClose}
     >
       <div
         className="bg-[#F2F2F7] w-full max-w-full md:max-w-4xl max-h-[92vh] md:h-auto md:max-h-[94vh] rounded-t-3xl md:rounded-[20px] shadow-2xl relative flex flex-col overflow-hidden md:my-auto animate-ios-sheet-up print:block print:overflow-visible print:h-auto print:max-h-none print:max-w-none print:my-0 print:shadow-none print:bg-white print:w-full print:rounded-none"
         style={{ touchAction: 'pan-y', overscrollBehaviorX: 'none' }}
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mt-2.5 mb-1 md:hidden no-print shrink-0"></div>
         {/* Top Control Bar inside Modal (no-print) */}
@@ -691,12 +689,10 @@ const QuotationModal: React.FC<Props> = ({
         <div
           className="quotation-vertical-only no-print fixed inset-0 w-full max-w-full bg-black/60 z-[10002] flex items-end md:items-center justify-center p-0 md:p-4 backdrop-blur-sm animate-fade-in overflow-hidden overscroll-contain select-text font-sans break-keep"
           style={{ touchAction: 'pan-y', overscrollBehaviorX: 'none' }}
-          onClick={() => { if (!isSubmittingInquiry) setShowInquiryModal(false); }}
         >
           <div
             className="bg-white rounded-t-3xl md:rounded-[20px] max-w-full md:max-w-lg w-full max-h-[90vh] relative shadow-2xl animate-ios-sheet-up flex flex-col overflow-hidden box-border"
             style={{ touchAction: 'pan-y', overscrollBehaviorX: 'none' }}
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mt-2.5 mb-1 md:hidden shrink-0" />
             {/* Header */}
@@ -909,11 +905,9 @@ const QuotationModal: React.FC<Props> = ({
       {submissionNotice && (
         <div
           className="no-print fixed inset-0 z-[10008] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-fade-in"
-          onClick={() => setSubmissionNotice(null)}
         >
           <div
             className="bg-white rounded-[20px] max-w-sm w-full p-6 text-center shadow-2xl space-y-4 animate-scale-in"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="w-14 h-14 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-2xl font-bold">
               ✓

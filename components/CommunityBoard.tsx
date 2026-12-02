@@ -782,11 +782,9 @@ const CommunityBoard: React.FC<Props> = ({
       {showPasswordPrompt && createPortal(
         <div
           className="fixed inset-0 bg-black/55 flex items-end md:items-center justify-center z-[10005] p-0 md:p-4 backdrop-blur-sm animate-fade-in overscroll-contain"
-          onClick={() => setShowPasswordPrompt(null)}
         >
           <div
             className="bg-white rounded-t-3xl md:rounded-[20px] px-5 py-6 md:p-6 w-full max-w-none md:max-w-xs shadow-2xl animate-ios-sheet-up"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-4 md:hidden"></div>
             <div className="text-center mb-4">
@@ -827,7 +825,6 @@ const CommunityBoard: React.FC<Props> = ({
         <div
           className="fixed inset-0 bg-black/55 min-[769px]:bg-[#F5F7F6] pt-safe min-[769px]:pt-0 flex items-end md:items-center min-[769px]:block justify-center z-[10000] p-0 md:p-4 min-[769px]:p-0 backdrop-blur-sm min-[769px]:backdrop-blur-none min-[769px]:overflow-y-auto animate-fade-in overscroll-contain"
           style={{ WebkitOverflowScrolling: 'touch' }}
-          onClick={() => setViewingPost(null)}
         >
           {/* Desktop (>= 769px) Sticky Full-Screen Top Navigation Bar */}
           <header

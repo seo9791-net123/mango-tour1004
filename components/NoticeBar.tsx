@@ -101,14 +101,12 @@ const NoticeBar: React.FC<Props> = ({ notices }) => {
       {selectedNotice && (
         <div
           className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-fade-in"
-          onClick={() => setSelectedNotice(null)}
           role="dialog"
           aria-modal="true"
           aria-labelledby="notice-modal-title"
         >
           <div
             className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col max-h-[82vh] animate-scale-in"
-            onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
             <div className="px-5 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between gap-3 shrink-0">

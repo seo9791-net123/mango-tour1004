@@ -61,16 +61,6 @@ const CustomDialogHost: React.FC = () => {
 
   if (!dialog) return null;
 
-  const handleBackdropClick = () => {
-    if (dialog.kind === 'alert') {
-      dismissCurrentDialog();
-    } else if (dialog.kind === 'confirm') {
-      dismissCurrentDialog(false);
-    } else {
-      dismissCurrentDialog(null);
-    }
-  };
-
   const handleCopyPromptText = async () => {
     try {
       if (navigator.clipboard?.writeText) {
@@ -141,11 +131,9 @@ const CustomDialogHost: React.FC = () => {
       aria-modal="true"
       aria-labelledby="mango-dialog-title"
       className="fixed inset-0 z-[10050] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4 animate-fade-in"
-      onClick={handleBackdropClick}
     >
       <div
         className="w-full max-w-md bg-white rounded-[22px] shadow-2xl border border-black/[0.06] overflow-hidden animate-scale-in"
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="p-5 sm:p-6">
           <div className="flex items-start gap-3.5">

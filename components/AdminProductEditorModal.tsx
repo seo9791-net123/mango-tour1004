@@ -368,7 +368,6 @@ const AdminProductEditorModal: React.FC<Props> = ({
   const modalNode = (
     <div
       className="fixed inset-0 z-[10000] bg-black/55 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4 overscroll-contain animate-fade-in"
-      onClick={() => !isSaving && onClose()}
       role="dialog"
       aria-modal="true"
       aria-labelledby="admin-product-editor-title"

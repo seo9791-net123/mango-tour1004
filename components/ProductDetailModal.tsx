@@ -207,7 +207,7 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
 
   const coreTag = useMemo(() => extractCoreTag(product), [product]);
   const summaryText = useMemo(
-    () => stripHtmlToPlainText(product.description),
+    () => stripHtmlToPlainText(product.description).replace(/\s*\|\s*/g, ' · '),
     [product.description]
   );
   const hashtags = useMemo(() => getProductHashtags(product), [product]);
@@ -249,7 +249,13 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
   const totalKRW = Math.round(totalUSD * USD_TO_KRW);
 
   const highlightGridColsClass =
-    highlights.length <= 5 ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-3 sm:grid-cols-6';
+    highlights.length <= 4
+      ? 'grid-cols-2 sm:grid-cols-4'
+      : highlights.length === 5
+        ? 'grid-cols-3 sm:grid-cols-5'
+        : highlights.length === 6
+          ? 'grid-cols-3 sm:grid-cols-6'
+          : 'grid-cols-2 sm:grid-cols-4';
 
   const detailPageContent = (
     <div
@@ -620,7 +626,11 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
               </h2>
               <div className="w-full overflow-x-hidden">
                 <RichHtmlContent
-                  content={product.detailContent || product.description}
+                  content={
+                    (product.detailContent || product.description || '').includes('<')
+                      ? product.detailContent || product.description
+                      : (product.detailContent || product.description || '').replace(/\s*\|\s*/g, '\n')
+                  }
                   className="text-[14px] sm:text-[15px] lg:text-base leading-[1.8] text-[#2C2C2E] [&_img]:max-w-full [&_img]:h-auto [&_img]:my-5 [&_img]:rounded-2xl"
                 />
               </div>

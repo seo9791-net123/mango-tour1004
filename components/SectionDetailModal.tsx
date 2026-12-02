@@ -136,14 +136,12 @@ const SectionDetailModal: React.FC<Props> = ({ section, pageLabel, onClose }) =>
       <div
         className="fixed inset-0 z-[10000] w-full max-w-full pt-safe md:pt-0 flex items-end justify-center p-0 bg-black/45 backdrop-blur-xs animate-fade-in overscroll-contain md:block md:bg-[#F5F7F6] md:backdrop-blur-none md:overflow-y-auto"
         style={{ WebkitOverflowScrolling: 'touch' }}
-        onClick={onClose}
         role="dialog"
         aria-modal="true"
         aria-labelledby="section-detail-page-title"
       >
         <div
           className="bg-white overflow-hidden shadow-2xl w-full max-w-full max-h-[92dvh] rounded-t-3xl flex flex-col animate-ios-sheet-up md:w-full md:max-w-none md:h-auto md:max-h-none md:rounded-none md:shadow-none md:bg-transparent md:overflow-visible md:animate-none"
-          onClick={(e) => e.stopPropagation()}
         >
           {/* ================= MOBILE (< 768px): Existing Mobile Sheet Layout Preserved ================= */}
           <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mt-2.5 mb-1 md:hidden shrink-0" />

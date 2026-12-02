@@ -1,5 +1,12 @@
-
-import { Product } from '../types';
+import Papa from 'papaparse';
+import {
+  Product,
+  ProductHighlightIconKey,
+  ProductHighlightItem,
+  ProductItineraryDay,
+} from '../types';
+import { normalizeProductFiveStarText } from '../utils/productDisplayUtils';
+import { hasHtmlTags } from '../utils/richTextUtils';
 
 /**
  * 구글 시트 데이터를 가져오는 서비스
@@ -12,25 +19,319 @@ export interface SheetRow {
 
 export const VND_TO_USD_RATE = 25000;
 
-const COURSE_IMAGES: Record<string, string> = {
-  '탄손넛': 'https://images.unsplash.com/photo-1587174486073-ae5e5cff23aa?q=80&w=800',
-  '송베': 'https://images.unsplash.com/photo-1592919505780-30395071b483?q=80&w=800',
-  '롱탄': 'https://images.unsplash.com/photo-1628753232870-6da09a967c9c?q=80&w=800',
-  '투득': 'https://images.unsplash.com/photo-1535131749006-b7f58c99034b?q=80&w=800',
-  '정산': 'https://images.unsplash.com/photo-1522204523234-8729aa6e3d5f?q=80&w=800',
-  '트윈도브스': 'https://images.unsplash.com/photo-1535131749006-b7f58c99034b?q=80&w=800',
-  '다이남': 'https://images.unsplash.com/photo-1593111774240-d529f12cf4bb?q=80&w=800',
-  '동나이': 'https://images.unsplash.com/photo-1587174486073-ae5e5cff23aa?q=80&w=800',
-  '하모니': 'https://images.unsplash.com/photo-1592919505780-30395071b483?q=80&w=800',
-  '웨스트': 'https://images.unsplash.com/photo-1628753232870-6da09a967c9c?q=80&w=800',
-  '로얄': 'https://images.unsplash.com/photo-1535131749006-b7f58c99034b?q=80&w=800',
-  '블러프': 'https://images.unsplash.com/photo-1540541338287-41700207dee6?q=80&w=800',
-  '파라다이스': 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?q=80&w=800',
-  '씨링크': 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?q=80&w=800',
-  '노바월드': 'https://images.unsplash.com/photo-1587174486073-ae5e5cff23aa?q=80&w=800',
-  '달랏': 'https://images.unsplash.com/photo-1593111774240-d529f12cf4bb?q=80&w=800',
-  '투엔람': 'https://images.unsplash.com/photo-1587174486073-ae5e5cff23aa?q=80&w=800',
-  '1200': 'https://images.unsplash.com/photo-1628753232870-6da09a967c9c?q=80&w=800',
+export const PRODUCT_SHEET_COLUMNS = [
+  'id',
+  'title',
+  'price_usd',
+  'type',
+  'region',
+  'duration',
+  'thumbnail',
+  'hashtags',
+  'summary_icons',
+  'included',
+  'excluded',
+  'description',
+  'golf_courses',
+  'itinerary',
+  'notice',
+] as const;
+
+export const getProductsSheetUrl = (): string => {
+  try {
+    return String(import.meta.env?.VITE_PRODUCTS_SHEET_URL || '').trim();
+  } catch {
+    return '';
+  }
+};
+
+const splitPipeOrLines = (raw?: string): string[] => {
+  if (!raw) return [];
+  return String(raw)
+    .split(/(?:\r?\n|\|)/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+};
+
+const inferHighlightIconKey = (label: string): ProductHighlightIconKey => {
+  const text = label.trim();
+  if (/일정|박|일|기간|출발/.test(text)) return 'calendar';
+  if (/골프|홀|라운딩|cc|그린피|티오프|코스/i.test(text)) return 'golf';
+  if (/노쇼핑|노옵션|보장|안심|단독행사/.test(text)) return 'shield';
+  if (/차량|리무진|밴|픽업|샌딩|이동|전용차/.test(text)) return 'car';
+  if (/호텔|숙박|리조트|풀빌라|객실|1인|2인|숙소/.test(text)) return 'hotel';
+  if (/가이드|매니저|통역|케어|의전/.test(text)) return 'guide';
+  if (/식사|조식|석식|중식|디너|맛집|뷔페/.test(text)) return 'utensils';
+  return 'sparkles';
+};
+
+const parseHighlightSummaryFromCsv = (raw?: string): ProductHighlightItem[] | undefined => {
+  const tokens = splitPipeOrLines(raw);
+  if (tokens.length === 0) return undefined;
+
+  const validKeys = new Set<ProductHighlightIconKey>([
+    'calendar',
+    'golf',
+    'shield',
+    'car',
+    'hotel',
+    'guide',
+    'utensils',
+    'sparkles',
+  ]);
+
+  const items: ProductHighlightItem[] = [];
+  for (const token of tokens) {
+    const colonMatch = token.match(/^([a-zA-Z]+)\s*:\s*(.+)$/);
+    if (colonMatch && validKeys.has(colonMatch[1].toLowerCase() as ProductHighlightIconKey)) {
+      items.push({
+        iconKey: colonMatch[1].toLowerCase() as ProductHighlightIconKey,
+        label: colonMatch[2].trim(),
+      });
+    } else {
+      items.push({
+        iconKey: inferHighlightIconKey(token),
+        label: token,
+      });
+    }
+  }
+  return items.length > 0 ? items : undefined;
+};
+
+const normalizeProductType = (
+  rawType?: string,
+  golfCoursesRaw?: string,
+  titleRaw?: string
+): 'golf' | 'tour' | 'hotel' => {
+  const val = `${rawType || ''}`.trim().toLowerCase();
+  if (/^(hotel|villa|resort)$/.test(val) || /호텔|빌라|풀빌라|숙박|리조트/.test(val)) {
+    return 'hotel';
+  }
+  if (/^(tour|city|sight|business)$/.test(val) || /관광|투어|시내|비지니스|자유|여행/.test(val)) {
+    return 'tour';
+  }
+  if (/^(golf)$/.test(val) || /골프|라운딩/.test(val)) {
+    return 'golf';
+  }
+  if ((golfCoursesRaw || '').trim().length > 0 || /골프|라운딩|\bcc\b/i.test(titleRaw || '')) {
+    return 'golf';
+  }
+  return 'tour';
+};
+
+const parsePriceUsd = (raw?: string): number => {
+  if (!raw) return 0;
+  const cleaned = String(raw).replace(/[^0-9.-]/g, '');
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 100) / 100 : 0;
+};
+
+const parseHashtagsFromCsv = (raw?: string): string[] | undefined => {
+  if (!raw || !raw.trim()) return undefined;
+  const parts = String(raw)
+    .split(/(?:\r?\n|\||,|\s+(?=#))/)
+    .flatMap((chunk) => {
+      const trimmed = chunk.trim();
+      if (!trimmed) return [];
+      if (trimmed.includes('#')) {
+        return trimmed
+          .split(/\s+/)
+          .map((t) => t.trim())
+          .filter(Boolean);
+      }
+      return [trimmed];
+    })
+    .map((tag) => (tag.startsWith('#') ? tag : `#${tag.replace(/^#+/, '')}`))
+    .filter((tag) => tag.length > 1);
+
+  const unique = Array.from(new Set(parts));
+  return unique.length > 0 ? unique : undefined;
+};
+
+const parseItineraryFromCsv = (raw?: string): ProductItineraryDay[] => {
+  const segments = splitPipeOrLines(raw);
+  if (segments.length === 0) return [];
+
+  const days: ProductItineraryDay[] = [];
+  segments.forEach((segment, idx) => {
+    const dayPrefixMatch = segment.match(/^(?:DAY\s*(\d+)|(\d+)\s*일차)\s*[:.\-\]]?\s*(.*)$/i);
+    const parsedDayNum = dayPrefixMatch
+      ? Number(dayPrefixMatch[1] || dayPrefixMatch[2])
+      : idx + 1;
+    const body = (dayPrefixMatch ? dayPrefixMatch[3] : segment).trim();
+    if (!body) return;
+
+    const activities = body
+      .split(/\s*(?:→|->|;)\s*/)
+      .map((a) => a.trim())
+      .filter(Boolean);
+
+    const safeActivities = activities.length > 0 ? activities : [body];
+    const firstPart = safeActivities[0];
+    const title =
+      firstPart.length > 42 && safeActivities.length === 1
+        ? `${firstPart.slice(0, 38).replace(/\s+\S*$/, '')}…`
+        : firstPart;
+
+    days.push({
+      day: Number.isFinite(parsedDayNum) && parsedDayNum > 0 ? parsedDayNum : idx + 1,
+      title,
+      activities: safeActivities,
+    });
+  });
+
+  return days;
+};
+
+const formatDescriptionFromCsv = (raw?: string): string => {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (hasHtmlTags(trimmed)) {
+    return trimmed;
+  }
+  return trimmed.replace(/\s*\|\s*/g, '\n');
+};
+
+/**
+ * papaparse를 사용해 구글 시트 CSV(A~O열)를 Product 배열로 변환합니다.
+ * 컬럼 순서(A~O): id, title, price_usd, type, region, duration, thumbnail,
+ * hashtags, summary_icons, included, excluded, description, golf_courses, itinerary, notice
+ */
+export const parseProductsFromCsv = (csvText: string): Product[] => {
+  if (!csvText || !csvText.trim()) return [];
+
+  const normalizedCsv = csvText.replace(/^\uFEFF/, '');
+  const parsed = Papa.parse<string[]>(normalizedCsv, {
+    header: false,
+    skipEmptyLines: 'greedy',
+  });
+
+  const rows = (parsed.data || []).filter(
+    (row) => Array.isArray(row) && row.some((cell) => String(cell ?? '').trim().length > 0)
+  );
+  if (rows.length === 0) return [];
+
+  const firstRowNormalized = rows[0].map((c) =>
+    String(c ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s-]+/g, '_')
+  );
+
+  const hasHeaderRow =
+    firstRowNormalized.includes('id') ||
+    firstRowNormalized.includes('title') ||
+    firstRowNormalized.includes('price_usd') ||
+    firstRowNormalized.includes('region') ||
+    firstRowNormalized.includes('상품명');
+
+  const colIndexMap: Record<string, number> = {};
+  if (hasHeaderRow) {
+    firstRowNormalized.forEach((headerName, idx) => {
+      if (headerName && colIndexMap[headerName] === undefined) {
+        colIndexMap[headerName] = idx;
+      }
+    });
+  }
+
+  const dataRows = hasHeaderRow ? rows.slice(1) : rows;
+  const products: Product[] = [];
+
+  dataRows.forEach((row, rowIdx) => {
+    const getCol = (name: (typeof PRODUCT_SHEET_COLUMNS)[number], fallbackIdx: number): string => {
+      const idx = colIndexMap[name] !== undefined ? colIndexMap[name] : fallbackIdx;
+      return String(row[idx] ?? '').trim();
+    };
+
+    const rawId = getCol('id', 0);
+    const title = getCol('title', 1);
+    if (!rawId && !title) return;
+    if (rawId.toLowerCase() === 'id' && title.toLowerCase() === 'title') return;
+
+    const id = rawId || `sheet-${rowIdx + 1}`;
+    const price = parsePriceUsd(getCol('price_usd', 2));
+    const rawType = getCol('type', 3);
+    const region = getCol('region', 4) || '베트남';
+    const duration = getCol('duration', 5);
+    const thumbnailRaw = getCol('thumbnail', 6);
+    const hashtagsRaw = getCol('hashtags', 7);
+    const summaryIconsRaw = getCol('summary_icons', 8);
+    const includedRaw = getCol('included', 9);
+    const excludedRaw = getCol('excluded', 10);
+    const descriptionRaw = getCol('description', 11);
+    const golfCoursesRaw = getCol('golf_courses', 12);
+    const itineraryRaw = getCol('itinerary', 13);
+    const noticeRaw = getCol('notice', 14);
+
+    const imageList = thumbnailRaw
+      ? thumbnailRaw
+          .split(/(?:\r?\n|\||,)/)
+          .map((u) => u.trim())
+          .filter(Boolean)
+      : [];
+    const primaryImage = imageList[0] || '';
+
+    const includedLines = splitPipeOrLines(includedRaw);
+    const excludedLines = splitPipeOrLines(excludedRaw);
+    const golfCourseLines = splitPipeOrLines(golfCoursesRaw);
+    const noticeLines = splitPipeOrLines(noticeRaw);
+    const formattedDescription = formatDescriptionFromCsv(descriptionRaw);
+
+    const product: Product = {
+      id,
+      title: title || id,
+      description: formattedDescription,
+      detailContent: formattedDescription,
+      image: primaryImage,
+      detailImages: imageList.length > 0 ? imageList : undefined,
+      price,
+      location: region,
+      duration,
+      type: normalizeProductType(rawType, golfCoursesRaw, title),
+      hashtags: parseHashtagsFromCsv(hashtagsRaw),
+      highlightSummary: parseHighlightSummaryFromCsv(summaryIconsRaw),
+      inclusions: includedLines.length > 0 ? includedLines.join('\n') : undefined,
+      exclusions: excludedLines.length > 0 ? excludedLines.join('\n') : undefined,
+      corePoints:
+        golfCourseLines.length > 0
+          ? {
+              golfCourse: golfCourseLines.join('\n'),
+            }
+          : undefined,
+      itinerary: parseItineraryFromCsv(itineraryRaw),
+      bookingNotices:
+        noticeLines.length > 0
+          ? {
+              reservationNotice: noticeLines.join('\n'),
+            }
+          : undefined,
+    };
+
+    products.push(normalizeProductFiveStarText(product));
+  });
+
+  return products;
+};
+
+export const fetchProductsFromCsvSheet = async (csvUrl: string): Promise<Product[]> => {
+  const trimmedUrl = (csvUrl || '').trim();
+  if (!trimmedUrl) return [];
+
+  try {
+    const response = await fetch(trimmedUrl, { cache: 'no-store' });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status} while fetching products CSV`);
+    }
+    const text = await response.text();
+    if (/^\s*(?:<!doctype\s+html|<html[\s>])/i.test(text)) {
+      console.warn('Products sheet URL returned HTML instead of CSV. Check public sharing/export URL.');
+      return [];
+    }
+    return parseProductsFromCsv(text);
+  } catch (error) {
+    console.error('Error fetching products CSV from Google Sheet:', error);
+    return [];
+  }
 };
 
 export const fetchGoogleSheetData = async (sheetId: string = '1uNgl7yiBS1UsLIWUmRI8M3Qin-wNmKmq8EqFio7YlJ0'): Promise<SheetRow[]> => {
@@ -60,83 +361,3 @@ export const fetchGoogleSheetData = async (sheetId: string = '1uNgl7yiBS1UsLIWUm
     return [];
   }
 };
-
-/**
- * 구글 시트 데이터를 파싱하여 주중/주말 단가 및 정보를 담은 Product 배열로 변환
- */
-export const fetchParsedSheetProducts = async (sheetId: string = '1uNgl7yiBS1UsLIWUmRI8M3Qin-wNmKmq8EqFio7YlJ0'): Promise<Product[]> => {
-  try {
-    const rows = await fetchGoogleSheetData(sheetId);
-    if (!rows || rows.length === 0) return [];
-
-    return rows.map((row, index) => {
-      // Name
-      const rawName = row['상품명'] || row['col_3'] || row['name'] || `상품 ${index + 1}`;
-      const title = String(rawName).trim();
-
-      // Location
-      const location = String(row['지역'] || row['col_1'] || '호치민').trim();
-
-      // Category
-      const category = String(row['카테고리'] || row['col_2'] || '골프').trim();
-
-      // Prices: 18H Weekday / Weekend
-      const rawWeekdayVND = Number(String(row['18홀 주중'] || row['col_4'] || '0').replace(/[^0-9]/g, '')) || 0;
-      let rawWeekendVND = Number(String(row['18홀 주말'] || row['col_5'] || '0').replace(/[^0-9]/g, '')) || 0;
-
-      // If weekend price is missing, default to 1.35x weekday price
-      if (rawWeekendVND === 0 && rawWeekdayVND > 0) {
-        rawWeekendVND = Math.round(rawWeekdayVND * 1.35);
-      }
-
-      // 27H Weekday / Weekend
-      const raw27WeekdayVND = Number(String(row['27홀 주중'] || row['col_6'] || '0').replace(/[^0-9]/g, '')) || 0;
-      const raw27WeekendVND = Number(String(row['27홀 주말'] || row['col_7'] || '0').replace(/[^0-9]/g, '')) || 0;
-
-      // Convert VND to USD (round to whole USD)
-      const priceWeekdayUSD = rawWeekdayVND > 1000 ? Math.round(rawWeekdayVND / VND_TO_USD_RATE) : (rawWeekdayVND || 100);
-      const priceWeekendUSD = rawWeekendVND > 1000 ? Math.round(rawWeekendVND / VND_TO_USD_RATE) : (rawWeekendVND || Math.round(priceWeekdayUSD * 1.35));
-
-      const price27WeekdayUSD = raw27WeekdayVND > 1000 ? Math.round(raw27WeekdayVND / VND_TO_USD_RATE) : undefined;
-      const price27WeekendUSD = raw27WeekendVND > 1000 ? Math.round(raw27WeekendVND / VND_TO_USD_RATE) : undefined;
-
-      // Description & Notes
-      const description = String(row['상세 설명'] || row['col_10'] || `${title} 18홀 라운딩`).trim();
-      const notes = String(row['상세설명 비고'] || row['col_11'] || '카트비/캐디피 포함, 캐디 팁 별도').trim();
-      const unit = String(row['단위'] || row['col_8'] || '1인').trim();
-
-      // Image selection
-      let image = String(row['사진(URL)'] || row['col_12'] || '').trim();
-      if (!image || !image.startsWith('http')) {
-        const foundKey = Object.keys(COURSE_IMAGES).find(key => title.includes(key));
-        image = foundKey ? COURSE_IMAGES[foundKey] : 'https://images.unsplash.com/photo-1587174486073-ae5e5cff23aa?q=80&w=800';
-      }
-
-      const id = String(row['GolfProducts (골프 상품) 상품ID (Key)'] || row['col_0'] || `gs-product-${Date.now()}-${index}`).trim();
-
-      return {
-        id,
-        title,
-        description,
-        notes,
-        unit,
-        image,
-        price: priceWeekdayUSD,
-        weekendPrice: priceWeekendUSD,
-        holes27Price: price27WeekdayUSD,
-        holes27WeekendPrice: price27WeekendUSD,
-        priceVND: rawWeekdayVND,
-        weekendPriceVND: rawWeekendVND,
-        location,
-        duration: '18홀 / 1회 라운딩',
-        type: 'golf',
-        category: category || '골프',
-        itinerary: []
-      };
-    });
-  } catch (error) {
-    console.error("Error parsing Google Sheet products:", error);
-    return [];
-  }
-};
-

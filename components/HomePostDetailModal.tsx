@@ -81,7 +81,6 @@ const HomePostDetailModal: React.FC<Props> = ({
     <div
       className="fixed inset-0 z-[10000] bg-black/55 min-[769px]:bg-[#F5F7F6] pt-safe min-[769px]:pt-0 flex items-end md:items-center min-[769px]:block justify-center p-0 md:p-4 min-[769px]:p-0 backdrop-blur-sm min-[769px]:backdrop-blur-none min-[769px]:overflow-y-auto animate-fade-in overscroll-contain"
       style={{ WebkitOverflowScrolling: 'touch' }}
-      onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="home-review-modal-title"

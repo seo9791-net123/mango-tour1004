@@ -31,6 +31,7 @@ import VietnamWeatherBadge from './components/VietnamWeatherBadge';
 import { INITIAL_PRODUCTS, INITIAL_VIDEOS, INITIAL_POSTS, HERO_IMAGES, SUB_MENU_ITEMS, INITIAL_PAGE_CONTENTS, INITIAL_POPUP, INITIAL_RECOMMENDED_DISCOUNT_POPUP, INITIAL_NOTICES, INITIAL_CUSTOM_PACKAGES, INITIAL_MASTER_OPTION_POOL } from './constants';
 import { User, Product, VideoItem, CommunityPost, Comment as PostComment, PageContent, MenuItem, PopupNotification, RecommendedDiscountPopup, NoticeItem, CustomTripPackage, MasterOptionPool, ChatMessage, QuotationVisibilitySettings } from './types';
 import { supabaseService } from './services/supabaseService';
+import { fetchProductsFromCsvSheet, getProductsSheetUrl } from './services/googleSheetService';
 import { updateSupabaseCredentials, clearAdminSessionToken, isSupabaseConfigured } from './services/supabaseClient';
 import { setCloudinaryConfig, getCloudinaryConfig } from './services/uploadService';
 import { debounce } from './utils/debounce';
@@ -132,62 +133,30 @@ const App: React.FC = () => {
     } catch {}
     return SUB_MENU_ITEMS;
   });
-  const isNewPresetProductId = (id: string) =>
-    id.startsWith('p-35-') || id.startsWith('p-46-') || id.startsWith('p-57-');
-
-  const getDeletedPresetIds = (): Set<string> => {
+  const extractTourIdFromLocation = (): string | null => {
+    if (typeof window === 'undefined') return null;
+    const match = window.location.pathname.match(/^\/tour\/([^/?#]+)/i);
+    if (!match || !match[1]) return null;
     try {
-      const raw = localStorage.getItem('mango_deleted_preset_ids_v1');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return new Set(parsed.map(String));
-      }
-    } catch {}
-    return new Set();
+      return decodeURIComponent(match[1]);
+    } catch {
+      return match[1];
+    }
   };
 
-  const mergeMissingNewPresets = (existing: Product[]): Product[] => {
-    const existingIds = new Set(existing.map(p => String(p.id)));
-    const deletedIds = getDeletedPresetIds();
-    const missingPresets = INITIAL_PRODUCTS.filter(
-      p => isNewPresetProductId(String(p.id)) && !existingIds.has(String(p.id)) && !deletedIds.has(String(p.id))
-    );
-    if (missingPresets.length === 0) return existing;
-    return [...existing, ...missingPresets];
-  };
+  const [pendingTourId, setPendingTourId] = useState<string | null>(() => extractTourIdFromLocation());
+  const preTourPathRef = useRef<string>('/');
 
   const [products, setProducts] = useState<Product[]>(() => {
+    if (getProductsSheetUrl()) {
+      return [];
+    }
     const saved = localStorage.getItem('mango_products_db');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const updated = parsed.map((p: Product) => {
-            if (p.costItems && p.costItems.length > 0) {
-              const updatedItems = p.costItems.map(item => {
-                if (item.category.includes('차량') && (item.amountUSD === 194 || item.amountUSD === 97 || !item.perDay)) {
-                  return {
-                    ...item,
-                    detail: '전 일정 단독 VIP 7인승 전용 리무진 밴 (공항 픽업/샌딩 + 골프장 + 시내 전용 기사/유류비 포함)',
-                    quantity: '{vehicleCount}대 (전일정 {days}일)',
-                    amountUSD: 100,
-                    perDay: true,
-                    pricingType: 'vehicle' as const
-                  };
-                }
-                if (item.category.includes('숙박') || item.category.includes('호텔')) {
-                  return {
-                    ...item,
-                    detail: item.detail.replace(/5성급\s*럭셔리\s*호텔/g, '고급 호텔').replace(/5성급\s*호텔/g, '고급 호텔')
-                  };
-                }
-                return item;
-              });
-              return normalizeProductFiveStarText({ ...p, costItems: updatedItems });
-            }
-            return normalizeProductFiveStarText(p);
-          });
-          return mergeMissingNewPresets(updated).map((p) => normalizeProductFiveStarText(p));
+          return parsed.map((p: Product) => normalizeProductFiveStarText(p));
         }
       } catch {
         // fallback
@@ -195,6 +164,7 @@ const App: React.FC = () => {
     }
     return INITIAL_PRODUCTS.map((p) => normalizeProductFiveStarText(p));
   });
+  const [isProductsLoading, setIsProductsLoading] = useState<boolean>(() => Boolean(getProductsSheetUrl()));
   const [videos, setVideos] = useState<VideoItem[]>(() => {
     try {
       const saved = localStorage.getItem('mango_videos_db');
@@ -898,12 +868,8 @@ const App: React.FC = () => {
           if (Array.isArray(data.menuItems) && data.menuItems.length > 0) {
             setMenuItems(data.menuItems);
           }
-          if (Array.isArray(data.products) && data.products.length > 0) {
-            const alreadyHasCloudPresets = data.products.some((p: Product) => isNewPresetProductId(String(p.id)));
-            const mergedProducts = alreadyHasCloudPresets
-              ? data.products
-              : mergeMissingNewPresets(data.products);
-            const finalProducts = mergedProducts.map((p: Product) => normalizeProductFiveStarText(p));
+          if (!getProductsSheetUrl() && Array.isArray(data.products) && data.products.length > 0) {
+            const finalProducts = data.products.map((p: Product) => normalizeProductFiveStarText(p));
             setProducts(finalProducts);
             try {
               localStorage.setItem('mango_products_db', JSON.stringify(finalProducts));
@@ -996,6 +962,33 @@ const App: React.FC = () => {
     initData();
   }, []);
 
+  useEffect(() => {
+    const sheetUrl = getProductsSheetUrl();
+    if (!sheetUrl) {
+      setIsProductsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setIsProductsLoading(true);
+    fetchProductsFromCsvSheet(sheetUrl)
+      .then((sheetProducts) => {
+        if (cancelled) return;
+        setProducts(sheetProducts);
+        try {
+          localStorage.setItem('mango_products_db', JSON.stringify(sheetProducts));
+        } catch {}
+      })
+      .catch((err) => {
+        console.error('Failed to load products from Google Sheet CSV:', err);
+      })
+      .finally(() => {
+        if (!cancelled) setIsProductsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const hasTriggeredDailyVisitRef = useRef(false);
   useEffect(() => {
     if (!isDataLoaded || hasTriggeredDailyVisitRef.current) return;
@@ -1057,17 +1050,6 @@ const App: React.FC = () => {
   };
 
   const handleUpdateProducts = async (newProducts: Product[]) => {
-    try {
-      const nextIds = new Set(newProducts.map(p => String(p.id)));
-      const deletedPresets = products
-        .filter(p => isNewPresetProductId(String(p.id)) && !nextIds.has(String(p.id)))
-        .map(p => String(p.id));
-      if (deletedPresets.length > 0) {
-        const currentDeleted = getDeletedPresetIds();
-        deletedPresets.forEach(id => currentDeleted.add(id));
-        localStorage.setItem('mango_deleted_preset_ids_v1', JSON.stringify(Array.from(currentDeleted)));
-      }
-    } catch {}
     setProducts(newProducts);
     try {
       localStorage.setItem('mango_products_db', JSON.stringify(newProducts));
@@ -1190,6 +1172,52 @@ const App: React.FC = () => {
   const [viewingHomePostId, setViewingHomePostId] = useState<string | null>(null);
   const [likedHomePostIds, setLikedHomePostIds] = useState<Record<string, boolean>>({});
   const [plannerPrefillPost, setPlannerPrefillPost] = useState<{ title: string; region?: string; theme?: string } | null>(null);
+
+  const productsRef = useRef<Product[]>(products);
+  productsRef.current = products;
+
+  const openProductDetail = useCallback((product: Product) => {
+    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/tour/')) {
+      preTourPathRef.current =
+        `${window.location.pathname}${window.location.search}${window.location.hash}` || '/';
+    }
+    setPendingTourId(null);
+    setDetailProduct(product);
+    try {
+      if (typeof window !== 'undefined') {
+        const targetPath = `/tour/${encodeURIComponent(String(product.id))}`;
+        if (window.location.pathname !== targetPath) {
+          window.history.pushState({ tourId: product.id }, '', targetPath);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const closeProductDetail = useCallback(() => {
+    setDetailProduct(null);
+    setPendingTourId(null);
+    try {
+      if (typeof window !== 'undefined' && window.location.pathname.startsWith('/tour/')) {
+        const restoreUrl = preTourPathRef.current && !preTourPathRef.current.startsWith('/tour/')
+          ? preTourPathRef.current
+          : '/';
+        window.history.pushState({ page: currentPage, category: selectedCategory }, '', restoreUrl);
+      }
+    } catch {
+      // ignore
+    }
+  }, [currentPage, selectedCategory]);
+
+  useEffect(() => {
+    if (!pendingTourId || products.length === 0) return;
+    const matched = products.find((p) => String(p.id) === String(pendingTourId));
+    if (matched) {
+      setDetailProduct(matched);
+      setPendingTourId(null);
+    }
+  }, [pendingTourId, products]);
 
   const refreshUsers = useCallback(async (): Promise<User[] | null> => {
     try {
@@ -1341,6 +1369,21 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const handlePopState = () => {
+      const tourId = extractTourIdFromLocation();
+      if (tourId) {
+        const matched = productsRef.current.find((p) => String(p.id) === String(tourId));
+        if (matched) {
+          setDetailProduct(matched);
+          setPendingTourId(null);
+        } else {
+          setPendingTourId(tourId);
+        }
+        return;
+      }
+
+      setDetailProduct(null);
+      setPendingTourId(null);
+
       if (checkIsPrivacyRoute()) {
         setCurrentPage('privacy');
       } else if (checkIsTermsRoute()) {
@@ -1365,6 +1408,10 @@ const App: React.FC = () => {
     }
     if (showPopup) {
       setShowPopup(false);
+      return;
+    }
+    if (detailProduct) {
+      closeProductDetail();
       return;
     }
     if (selectedProduct) {
@@ -1669,7 +1716,7 @@ const App: React.FC = () => {
                 <IconMenu items={menuItems} onItemClick={handleMenuClick} />
                 <HomeFeaturedProducts
                   products={products}
-                  onProductSelect={(product) => setDetailProduct(product)}
+                  onProductSelect={openProductDetail}
                   onViewAllClick={() => handleMenuClick('추천 상품')}
                 />
                 <HomeFeaturedReviews
@@ -1758,8 +1805,9 @@ const App: React.FC = () => {
                   <CategoryPage
                     category={selectedCategory}
                     products={getFilteredProducts()}
+                    isLoading={isProductsLoading}
                     onProductClick={handleProductClick}
-                    onProductPreview={(product) => setDetailProduct(product)}
+                    onProductPreview={openProductDetail}
                     onBack={handleBackOneStep}
                     isLoggedIn={!!user}
                     onReqLogin={() => { setShowAuthModal(true); setAuthMode('login'); }}
@@ -1908,7 +1956,7 @@ const App: React.FC = () => {
       {detailProduct && (
         <ProductDetailModal
           product={detailProduct}
-          onClose={() => setDetailProduct(null)}
+          onClose={closeProductDetail}
           onOpenQuotation={(id, count) => void handleProductClick(id, count)}
         />
       )}

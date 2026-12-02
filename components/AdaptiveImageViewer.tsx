@@ -253,7 +253,6 @@ const AdaptiveImageViewer: React.FC<Props> = ({
       {isFullscreen && (
         <div
           className="fixed inset-0 z-[10020] bg-black/95 flex flex-col justify-between p-0 md:p-6 backdrop-blur-xl animate-fade-in overscroll-contain"
-          onClick={() => setIsFullscreen(false)}
         >
           {/* Top Bar in Lightbox */}
           <div className="flex items-center justify-between text-white shrink-0 z-30 px-2.5 py-2.5 md:p-0" onClick={(e) => e.stopPropagation()}>

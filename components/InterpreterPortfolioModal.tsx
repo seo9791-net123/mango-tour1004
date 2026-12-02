@@ -896,11 +896,9 @@ const InterpreterPortfolioModal: React.FC<Props> = ({ isOpen, onClose }) => {
       {showAuthDialog && (
         <div
           className="fixed inset-0 z-[10030] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setShowAuthDialog(false)}
         >
           <form
             onSubmit={handleVerifyAdminSubmit}
-            onClick={(e) => e.stopPropagation()}
             className="bg-white rounded-2xl border border-black/[0.08] shadow-2xl w-full max-w-sm p-5 sm:p-6 space-y-4"
           >
             <div className="flex items-center justify-between">
@@ -960,11 +958,9 @@ const InterpreterPortfolioModal: React.FC<Props> = ({ isOpen, onClose }) => {
       {showProfileEditor && (
         <div
           className="fixed inset-0 z-[10030] bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setShowProfileEditor(false)}
         >
           <form
             onSubmit={handleSaveProfile}
-            onClick={(e) => e.stopPropagation()}
             className="bg-white rounded-t-3xl sm:rounded-2xl border border-black/[0.08] shadow-2xl w-full max-w-xl max-h-[90dvh] flex flex-col overflow-hidden"
           >
             <div className="px-5 py-4 border-b border-black/[0.06] flex items-center justify-between shrink-0">
@@ -1220,14 +1216,9 @@ const InterpreterPortfolioModal: React.FC<Props> = ({ isOpen, onClose }) => {
       {(isAddingItem || editingItem) && (
         <div
           className="fixed inset-0 z-[10030] bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => {
-            setIsAddingItem(false);
-            setEditingItem(null);
-          }}
         >
           <form
             onSubmit={handleSaveCard}
-            onClick={(e) => e.stopPropagation()}
             className="bg-white rounded-t-3xl sm:rounded-2xl border border-black/[0.08] shadow-2xl w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden"
           >
             <div className="px-5 py-4 border-b border-black/[0.06] flex items-center justify-between shrink-0">

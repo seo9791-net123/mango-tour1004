@@ -38,8 +38,9 @@ export const getConciseProductSummary = (raw?: string): string => {
     ).replace(/\u241E/g, '\n');
   }
 
-  // Split at newlines or common detail section/bullet markers
+  // Split at newlines, pipes, or common detail section/bullet markers
   const leadCandidate = prepared
+    .replace(/\s*\|\s*/g, '\n')
     .replace(/([.!?다요])\s*(?=[•✔✓▪▶★※]|\d+\.\s)/g, '$1\n')
     .replace(/\s*[•✔✓▪▶★※]\s*/g, '\n')
     .split(/\r?\n/)
@@ -159,7 +160,7 @@ export const HIGHLIGHT_ICON_OPTIONS: Array<{
 export const parseHashtagsInput = (raw: string): string[] => {
   if (!raw || !raw.trim()) return [];
   const tokens = raw
-    .split(/[\s,]+/)
+    .split(/[\s,|]+/)
     .map((t) => t.trim())
     .filter(Boolean)
     .map((t) => (t.startsWith('#') ? t : `#${t}`))
@@ -271,12 +272,12 @@ export const getProductHighlights = (
   const custom = (product.highlightSummary || [])
     .map((item) => ({
       iconKey: (item.iconKey || 'sparkles') as ProductHighlightIconKey,
-      label: (item.label || '').trim(),
+      label: (item.label || '').replace(/\|/g, '').trim(),
     }))
     .filter((item) => Boolean(item.label));
 
   if (custom.length > 0) {
-    return custom.slice(0, 6);
+    return custom.slice(0, 8);
   }
   return getDefaultProductHighlights(product);
 };
@@ -317,7 +318,7 @@ export const parseStructuredBreakdown = (
 
   let activeSectionCategory: StructuredBreakdownCategory | null = null;
 
-  const lines = raw.split(/\r?\n/);
+  const lines = raw.split(/(?:\r?\n|\|)/);
   for (const rawLine of lines) {
     const cleaned = rawLine
       .replace(/^\s*(?:[•·\-*✓✔✕×]|\d+[.)])\s*/, '')
@@ -470,7 +471,7 @@ export const CORE_POINT_TAB_META: Array<{
 
 const splitCustomTextLines = (raw: string): string[] =>
   raw
-    .split(/\r?\n/)
+    .split(/(?:\r?\n|\|)/)
     .map((l) => l.replace(/^\s*(?:[•·\-*✓✔]|\d+[.)])\s*/, '').trim())
     .filter(Boolean);
 
