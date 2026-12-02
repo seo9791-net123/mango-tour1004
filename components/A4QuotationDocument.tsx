@@ -63,7 +63,7 @@ export interface A4QuotationProps {
 export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
   customerName = '고객',
   customerContact,
-  personCount = 2,
+  personCount = 1,
   managerName = '망고투어 전문 상담팀',
   managerContact = '+84 37 720 4451 (카카오: vnseen1)',
   location = '베트남 호치민 / 붕따우',
@@ -408,7 +408,7 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
     if (!(await ensureMemberAccess())) return;
     let text = `[MANGO TOUR 여행 견적 및 일정 안내서]\n`;
     text += `━━━━━━━━━━━━━━━━━━━━━\n`;
-    text += `👤 고객명: ${customerName} 고객님 (외 ${Math.max(0, personCount - 1)}인)\n`;
+    text += `👤 고객명: ${customerName} 고객님${personCount > 1 ? ` (외 ${personCount - 1}인)` : ''}\n`;
     text += `📌 선택 상품: ${computedNotice.titleText}\n`;
     text += `📍 여행지: 베트남 ${computedNotice.regionText}\n`;
     text += `📅 여행기간: ${formattedDateRange} (${computedNotice.durationText})\n`;
@@ -649,7 +649,9 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
               ${finalTotalUSD.toLocaleString()} USD <span className="text-xs sm:text-sm font-semibold">({personCount}인 기준)</span>
             </div>
             <div className="text-[11px] sm:text-xs text-amber-100 font-medium mt-0.5 tabular-nums break-words">
-              (약 ₩ {finalTotalKRW.toLocaleString()}원 / 1인 약 ${Math.round(finalTotalUSD / Math.max(1, personCount)).toLocaleString()})
+              {personCount === 1
+                ? `(약 ₩ ${finalTotalKRW.toLocaleString()}원)`
+                : `(약 ₩ ${finalTotalKRW.toLocaleString()}원 / 1인 약 $${Math.round(finalTotalUSD / Math.max(1, personCount)).toLocaleString()})`}
             </div>
           </div>
         </div>
@@ -1055,7 +1057,9 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
               ${finalTotalUSD.toLocaleString()} USD ({personCount}인 기준)
             </div>
             <div style={{ fontSize: '12px', color: '#fef3c7', marginTop: '2px', fontWeight: 500 }}>
-              (약 ₩ {finalTotalKRW.toLocaleString()}원 / 1인 약 ${Math.round(finalTotalUSD / Math.max(1, personCount)).toLocaleString()})
+              {personCount === 1
+                ? `(약 ₩ ${finalTotalKRW.toLocaleString()}원)`
+                : `(약 ₩ ${finalTotalKRW.toLocaleString()}원 / 1인 약 $${Math.round(finalTotalUSD / Math.max(1, personCount)).toLocaleString()})`}
             </div>
           </div>
         </div>

@@ -31,7 +31,7 @@ import VietnamWeatherBadge from './components/VietnamWeatherBadge';
 import { INITIAL_PRODUCTS, INITIAL_VIDEOS, INITIAL_POSTS, HERO_IMAGES, SUB_MENU_ITEMS, INITIAL_PAGE_CONTENTS, INITIAL_POPUP, INITIAL_RECOMMENDED_DISCOUNT_POPUP, INITIAL_NOTICES, INITIAL_CUSTOM_PACKAGES, INITIAL_MASTER_OPTION_POOL } from './constants';
 import { User, Product, VideoItem, CommunityPost, Comment as PostComment, PageContent, MenuItem, PopupNotification, RecommendedDiscountPopup, NoticeItem, CustomTripPackage, MasterOptionPool, ChatMessage, QuotationVisibilitySettings } from './types';
 import { supabaseService } from './services/supabaseService';
-import { fetchProductsFromCsvSheet, getProductsSheetUrl } from './services/googleSheetService';
+import { fetchProductsFromCsvSheet, getProductsSheetUrl, mergeProductsWithSupabaseOverrides } from './services/googleSheetService';
 import { updateSupabaseCredentials, clearAdminSessionToken, isSupabaseConfigured } from './services/supabaseClient';
 import { setCloudinaryConfig, getCloudinaryConfig } from './services/uploadService';
 import { debounce } from './utils/debounce';
@@ -147,6 +147,28 @@ const App: React.FC = () => {
   const [pendingTourId, setPendingTourId] = useState<string | null>(() => extractTourIdFromLocation());
   const preTourPathRef = useRef<string>('/');
 
+  const PRODUCT_OVERRIDES_CACHE_KEY = 'mango_product_overrides_v1';
+  const loadCachedProductOverrides = (): Product[] => {
+    try {
+      const raw = localStorage.getItem(PRODUCT_OVERRIDES_CACHE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+  const saveCachedProductOverrides = (items: Product[]) => {
+    try {
+      localStorage.setItem(PRODUCT_OVERRIDES_CACHE_KEY, JSON.stringify(items));
+    } catch (e) {
+      console.warn('Failed to cache product overrides:', e);
+    }
+  };
+
+  const sheetProductsRef = useRef<Product[]>([]);
+  const dbOverridesRef = useRef<Product[]>(loadCachedProductOverrides());
+
   const [products, setProducts] = useState<Product[]>(() => {
     if (getProductsSheetUrl()) {
       return [];
@@ -164,6 +186,8 @@ const App: React.FC = () => {
     }
     return INITIAL_PRODUCTS.map((p) => normalizeProductFiveStarText(p));
   });
+  const productsRef = useRef<Product[]>(products);
+  productsRef.current = products;
   const [isProductsLoading, setIsProductsLoading] = useState<boolean>(() => Boolean(getProductsSheetUrl()));
   const [videos, setVideos] = useState<VideoItem[]>(() => {
     try {
@@ -870,6 +894,8 @@ const App: React.FC = () => {
           }
           if (!getProductsSheetUrl() && Array.isArray(data.products) && data.products.length > 0) {
             const finalProducts = data.products.map((p: Product) => normalizeProductFiveStarText(p));
+            productsRef.current = finalProducts;
+            latestSyncSnapshotRef.current = { ...latestSyncSnapshotRef.current, products: finalProducts };
             setProducts(finalProducts);
             try {
               localStorage.setItem('mango_products_db', JSON.stringify(finalProducts));
@@ -970,12 +996,27 @@ const App: React.FC = () => {
     }
     let cancelled = false;
     setIsProductsLoading(true);
-    fetchProductsFromCsvSheet(sheetUrl)
-      .then((sheetProducts) => {
+    Promise.all([
+      fetchProductsFromCsvSheet(sheetUrl),
+      supabaseService.loadProductOverrides(),
+    ])
+      .then(([sheetProducts, dbOverrides]) => {
         if (cancelled) return;
-        setProducts(sheetProducts);
+        sheetProductsRef.current = sheetProducts;
+        if (dbOverrides.length > 0) {
+          dbOverridesRef.current = dbOverrides;
+          saveCachedProductOverrides(dbOverrides);
+        }
+        const effectiveOverrides = dbOverrides.length > 0 ? dbOverrides : dbOverridesRef.current;
+        const mergedProducts =
+          sheetProducts.length > 0
+            ? mergeProductsWithSupabaseOverrides(sheetProducts, effectiveOverrides)
+            : effectiveOverrides.map((p) => normalizeProductFiveStarText(p));
+        productsRef.current = mergedProducts;
+        latestSyncSnapshotRef.current = { ...latestSyncSnapshotRef.current, products: mergedProducts };
+        setProducts(mergedProducts);
         try {
-          localStorage.setItem('mango_products_db', JSON.stringify(sheetProducts));
+          localStorage.setItem('mango_products_db', JSON.stringify(mergedProducts));
         } catch {}
       })
       .catch((err) => {
@@ -1050,6 +1091,10 @@ const App: React.FC = () => {
   };
 
   const handleUpdateProducts = async (newProducts: Product[]) => {
+    productsRef.current = newProducts;
+    latestSyncSnapshotRef.current = { ...latestSyncSnapshotRef.current, products: newProducts };
+    dbOverridesRef.current = newProducts;
+    saveCachedProductOverrides(newProducts);
     setProducts(newProducts);
     try {
       localStorage.setItem('mango_products_db', JSON.stringify(newProducts));
@@ -1057,6 +1102,52 @@ const App: React.FC = () => {
       console.warn("Failed to write products to localStorage:", e);
     }
     debouncedSyncProducts(newProducts);
+  };
+
+  const handleSaveSingleProduct = async (savedProduct: Product): Promise<void> => {
+    const cleanId = String(savedProduct.id || '').trim();
+    if (!cleanId) {
+      throw new Error('상품 ID가 비어 있어 저장할 수 없습니다.');
+    }
+    const normalized = normalizeProductFiveStarText({
+      ...savedProduct,
+      id: cleanId,
+    });
+
+    if (isSupabaseConfigured) {
+      const syncRes = await runQueuedSync(`product_${cleanId}`, () =>
+        supabaseService.saveProduct(normalized)
+      );
+      if (!syncRes.success) {
+        throw new Error(syncRes.errorMessage || 'Supabase DB 저장에 실패했습니다.');
+      }
+    }
+
+    const prevOverrides = dbOverridesRef.current;
+    const overrideExists = prevOverrides.some((p) => String(p.id || '').trim() === cleanId);
+    const nextOverrides = overrideExists
+      ? prevOverrides.map((p) => (String(p.id || '').trim() === cleanId ? normalized : p))
+      : [normalized, ...prevOverrides];
+    dbOverridesRef.current = nextOverrides;
+    saveCachedProductOverrides(nextOverrides);
+
+    const currentProducts = productsRef.current;
+    const exists = currentProducts.some((p) => String(p.id || '').trim() === cleanId);
+    const nextProducts = exists
+      ? currentProducts.map((p) => (String(p.id || '').trim() === cleanId ? normalized : p))
+      : [normalized, ...currentProducts];
+
+    productsRef.current = nextProducts;
+    latestSyncSnapshotRef.current = {
+      ...latestSyncSnapshotRef.current,
+      products: nextProducts,
+    };
+    setProducts(nextProducts);
+    try {
+      localStorage.setItem('mango_products_db', JSON.stringify(nextProducts));
+    } catch (e) {
+      console.warn('Failed to write products to localStorage:', e);
+    }
   };
 
   const handleUpdateVideos = async (newVideos: VideoItem[]) => {
@@ -1167,14 +1258,11 @@ const App: React.FC = () => {
   }, [users]);
 
   const [selectedProduct, setSelectedProduct] = useState<Product | undefined>(undefined);
-  const [quotationPersonCount, setQuotationPersonCount] = useState<number>(2);
+  const [quotationPersonCount, setQuotationPersonCount] = useState<number>(1);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
   const [viewingHomePostId, setViewingHomePostId] = useState<string | null>(null);
   const [likedHomePostIds, setLikedHomePostIds] = useState<Record<string, boolean>>({});
   const [plannerPrefillPost, setPlannerPrefillPost] = useState<{ title: string; region?: string; theme?: string } | null>(null);
-
-  const productsRef = useRef<Product[]>(products);
-  productsRef.current = products;
 
   const openProductDetail = useCallback((product: Product) => {
     if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/tour/')) {
@@ -1486,7 +1574,7 @@ const App: React.FC = () => {
     if (!(await requireMemberLoginForQuotation())) return;
     const product = products.find(p => p.id === id);
     if (product) {
-      setQuotationPersonCount(personCount && personCount >= 1 ? personCount : 2);
+      setQuotationPersonCount(personCount && personCount >= 1 ? personCount : 1);
       setSelectedProduct(product);
     }
   };
@@ -1680,6 +1768,7 @@ const App: React.FC = () => {
             heroImages={heroImages} setHeroImages={handleUpdateHeroImages}
             menuItems={menuItems} setMenuItems={handleUpdateMenuItems} 
             products={products} setProducts={handleUpdateProducts}
+            onSaveProduct={handleSaveSingleProduct}
             customPackages={customPackages} setCustomPackages={handleUpdateCustomPackages}
             masterOptionPool={masterOptionPool} setMasterOptionPool={handleUpdateMasterOptionPool}
             pageContents={pageContents} setPageContents={handleUpdatePageContents}

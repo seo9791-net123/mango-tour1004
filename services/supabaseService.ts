@@ -573,6 +573,94 @@ export const supabaseService = {
   },
 
   /**
+   * Supabase DB(public.products)에 실제 저장된 상품별 이미지/상세 오버라이드 목록만 조회
+   * (미등록/빈 테이블일 경우 기본 시드 데이터 대신 빈 배열을 반환하여 구글 시트와 안전하게 병합)
+   */
+  async loadProductOverrides(): Promise<Product[]> {
+    const supabase = getSupabase();
+    if (!supabase || !isSupabaseConfigured) return [];
+
+    try {
+      const { data, error } = await supabase
+        .from('products')
+        .select('id, data, updated_at')
+        .order('id', { ascending: true });
+
+      if (error) {
+        console.warn('Failed to load product overrides from Supabase:', error);
+        return [];
+      }
+
+      if (!data || data.length === 0) return [];
+
+      return data
+        .map((row: any) => {
+          const payload = (row?.data && typeof row.data === 'object' ? row.data : row) as Product;
+          const resolvedId = String(row?.id || payload?.id || '').trim();
+          if (!resolvedId) return null;
+          return {
+            ...payload,
+            id: resolvedId,
+          } as Product;
+        })
+        .filter((item): item is Product => Boolean(item));
+    } catch (e) {
+      console.warn('loadProductOverrides failed:', e);
+      return [];
+    }
+  },
+
+  /**
+   * 단일 추천 상품(대표 이미지, 갤러리, 리치 본문 등)을 상품 id 기준으로 Supabase DB에 즉시 저장(upsert)
+   */
+  async saveProduct(product: Product): Promise<{ success: boolean; skipped?: boolean; product: Product }> {
+    const cleanId = String(product?.id || '').trim();
+    if (!cleanId) {
+      throw new Error('[products] 상품 ID가 비어 있어 저장할 수 없습니다.');
+    }
+
+    const normalizedProduct: Product = {
+      ...product,
+      id: cleanId,
+    };
+
+    const supabase = getSupabase();
+    if (!supabase || !isSupabaseConfigured) {
+      return { success: true, skipped: true, product: normalizedProduct };
+    }
+
+    try {
+      const { data: savedRows, error } = await supabase
+        .from('products')
+        .upsert(
+          {
+            id: cleanId,
+            data: normalizedProduct,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'id' }
+        )
+        .select('id');
+
+      if (error) {
+        throw formatSupabaseWriteError(error, `products.${cleanId}`);
+      }
+      if (!savedRows || savedRows.length === 0) {
+        throw formatSupabaseWriteError(
+          { code: '42501', message: 'No rows updated (RLS policy denied)' },
+          `products.${cleanId}`
+        );
+      }
+
+      console.log(`✅ Supabase products [${cleanId}] 저장 완료`);
+      return { success: true, product: normalizedProduct };
+    } catch (e) {
+      console.warn(`Failed to save product [${cleanId}] to Supabase:`, e);
+      throw e;
+    }
+  },
+
+  /**
    * 컬렉션 데이터 동기화 (상품, 비디오, 게시글, 패키지 등)
    */
   async syncCollection(tableName: string, newItems: any[]) {

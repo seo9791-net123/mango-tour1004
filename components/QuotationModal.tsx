@@ -30,8 +30,12 @@ const QuotationModal: React.FC<Props> = ({
 }) => {
   const [customerName, setCustomerName] = useState('고객');
   const [personCount, setPersonCount] = useState(() =>
-    initialPersonCount && initialPersonCount >= 1 ? initialPersonCount : 2
+    initialPersonCount && initialPersonCount >= 1 ? initialPersonCount : 1
   );
+
+  useEffect(() => {
+    setPersonCount(initialPersonCount && initialPersonCount >= 1 ? initialPersonCount : 1);
+  }, [product?.id, initialPersonCount]);
   const [departureDate, setDepartureDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 14);
@@ -652,7 +656,9 @@ const QuotationModal: React.FC<Props> = ({
         >
           <div className="min-w-0 flex-1">
             <span className="text-[10px] sm:text-xs text-[#8E8E93] font-semibold block truncate">
-              총 {personCount}인 예상 견적 (1인 약 ${perPersonUSD.toLocaleString()})
+              {personCount === 1
+                ? '총 1인 예상 견적 (1인 기준)'
+                : `총 ${personCount}인 예상 견적 (1인 약 $${perPersonUSD.toLocaleString()})`}
             </span>
             <div className="text-sm sm:text-lg font-black text-[#0A7E54] tabular-nums truncate">
               ${groupTotalUSD.toLocaleString()} USD
@@ -846,7 +852,9 @@ const QuotationModal: React.FC<Props> = ({
                 <div className="p-3.5 md:p-4 bg-[#ECFDF5] rounded-2xl flex justify-between items-center">
                   <div className="min-w-0 mr-2">
                     <span className="text-[11px] md:text-xs text-[#0A7E54] block font-semibold">
-                      총 {personCount}인 예상 견적 (1인 약 ${perPersonUSD.toLocaleString()})
+                      {personCount === 1
+                        ? '총 1인 예상 견적 (1인 기준)'
+                        : `총 ${personCount}인 예상 견적 (1인 약 $${perPersonUSD.toLocaleString()})`}
                     </span>
                     <div className="font-extrabold text-[#0A7E54] text-base sm:text-lg md:text-xl tracking-tight tabular-nums">
                       ${groupTotalUSD.toLocaleString()} <span className="text-xs font-semibold">USD</span>

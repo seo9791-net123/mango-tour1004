@@ -17,7 +17,7 @@ import {
 } from '../constants';
 import { driveService } from '../services/googleDriveService';
 import { fetchGoogleSheetData } from '../services/googleSheetService';
-import { uploadFile, setCloudinaryConfig } from '../services/uploadService';
+import { uploadFile, setCloudinaryConfig, uploadEditorImageToSupabaseStorage } from '../services/uploadService';
 import { supabaseService, VisitorStats, getKstDateString } from '../services/supabaseService';
 import { isSupabaseConfigured, updateSupabaseCredentials, getAdminSessionToken, ADMIN_TOKEN_UPDATED_EVENT } from '../services/supabaseClient';
 import { compressImage, getFreshImageUrl, withImageVersion, isImageIconUrl } from '../utils/imageUtils';
@@ -42,6 +42,7 @@ interface Props {
   setMenuItems: (items: MenuItem[]) => void;
   products: Product[];
   setProducts: (products: Product[]) => void;
+  onSaveProduct?: (product: Product) => Promise<void>;
   customPackages?: CustomTripPackage[];
   setCustomPackages?: (packages: CustomTripPackage[]) => void;
   masterOptionPool?: MasterOptionPool;
@@ -82,6 +83,7 @@ const AdminDashboard: React.FC<Props> = ({
   setMenuItems,
   products,
   setProducts,
+  onSaveProduct,
   customPackages = INITIAL_CUSTOM_PACKAGES,
   setCustomPackages,
   masterOptionPool = INITIAL_MASTER_OPTION_POOL,
@@ -565,29 +567,99 @@ const AdminDashboard: React.FC<Props> = ({
     }
   };
 
-  const handleReplaceProductImage = (id: string, e: React.ChangeEvent<HTMLInputElement>) => {
-    handleFileUpload(e, (url) => {
-      handleProductFieldChange(id, 'image', url);
-    });
+  const handleReplaceProductImage = async (id: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const targetProduct = products.find((p) => p.id === id);
+    if (!targetProduct) return;
+
+    const previousProducts = [...products];
+    setIsUploading(true);
+    setUploadProgress(10);
+    try {
+      const cleanId = id.replace(/[^a-zA-Z0-9_-]/g, '') || 'product';
+      const uploadRes = await uploadEditorImageToSupabaseStorage(
+        file,
+        (progress) => setUploadProgress(progress),
+        `products/${cleanId}/thumbnail`
+      );
+      const oldPrimary = (targetProduct.image || '').trim();
+      const existingGallery = Array.isArray(targetProduct.detailImages)
+        ? targetProduct.detailImages.map((u) => String(u || '').trim()).filter(Boolean)
+        : [];
+      const nextDetailImages = Array.from(
+        new Set([
+          uploadRes.url,
+          ...existingGallery.filter((u) => u !== uploadRes.url && u !== oldPrimary),
+        ])
+      );
+      const updatedProduct: Product = {
+        ...targetProduct,
+        image: uploadRes.url,
+        detailImages: nextDetailImages.length > 0 ? nextDetailImages : [uploadRes.url],
+      };
+
+      if (onSaveProduct) {
+        await onSaveProduct(updatedProduct);
+      } else {
+        const nextProducts = products.map((p) => (p.id === id ? updatedProduct : p));
+        await setProducts(nextProducts);
+      }
+      if (isSupabaseConfigured && onFlushCloudSync) {
+        const flushRes = await onFlushCloudSync();
+        if (!flushRes.success) {
+          throw new Error(flushRes.message || 'Supabase 클라우드 동기화에 실패했습니다.');
+        }
+      }
+      showToast(
+        uploadRes.provider === 'supabase_storage'
+          ? `✅ '${updatedProduct.title}' 대표 사진이 Supabase Storage & 클라우드에 즉시 저장되었습니다.`
+          : `✅ '${updatedProduct.title}' 대표 사진이 저장되었습니다.`
+      );
+    } catch (error: any) {
+      console.error('Failed to replace product image:', error);
+      setProducts(previousProducts);
+      await appAlert(
+        `대표 이미지 업로드 또는 저장 중 오류가 발생했습니다.\n\n${error?.message || '다시 시도해 주세요.'}`
+      );
+    } finally {
+      setIsUploading(false);
+      setUploadProgress(0);
+    }
   };
 
   const handleSaveProductFromModal = async (savedProduct: Product) => {
     const previousProducts = [...products];
     try {
       const exists = products.some((p) => p.id === savedProduct.id);
-      const nextProducts = exists
-        ? products.map((p) => (p.id === savedProduct.id ? savedProduct : p))
-        : [savedProduct, ...products];
-      await setProducts(nextProducts);
+      if (onSaveProduct) {
+        await onSaveProduct(savedProduct);
+      } else {
+        const nextProducts = exists
+          ? products.map((p) => (p.id === savedProduct.id ? savedProduct : p))
+          : [savedProduct, ...products];
+        await setProducts(nextProducts);
+      }
+      if (isSupabaseConfigured && onFlushCloudSync) {
+        const flushRes = await onFlushCloudSync();
+        if (!flushRes.success) {
+          throw new Error(flushRes.message || 'Supabase 클라우드 동기화에 실패했습니다.');
+        }
+      }
       showToast(
         exists
-          ? `✅ '${savedProduct.title}' 상품 정보가 저장되었습니다.`
-          : `✅ 새 상품 '${savedProduct.title}'이(가) 등록되었습니다.`
+          ? `✅ '${savedProduct.title}' 상품 정보 및 사진이 Supabase 클라우드에 즉시 동기화되었습니다.`
+          : `✅ 새 상품 '${savedProduct.title}'이(가) 등록 및 클라우드 동기화되었습니다.`
       );
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to save product:', error);
       setProducts(previousProducts);
-      await appAlert('상품 저장 중 오류가 발생했습니다. 이전 상태로 복구합니다.');
+      await appAlert(
+        `상품 저장 중 오류가 발생했습니다.\n\n${error?.message || '이전 상태로 복구합니다.'}`
+      );
+      throw error;
     }
   };
 

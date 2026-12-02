@@ -263,7 +263,8 @@ export interface SupabaseEditorUploadResult {
  */
 export const uploadEditorImageToSupabaseStorage = async (
   file: File,
-  onProgress?: (progress: number) => void
+  onProgress?: (progress: number) => void,
+  folderPrefix: string = 'product-editor'
 ): Promise<SupabaseEditorUploadResult> => {
   if (onProgress) onProgress(10);
 
@@ -277,6 +278,11 @@ export const uploadEditorImageToSupabaseStorage = async (
   }
 
   if (onProgress) onProgress(30);
+
+  const safeFolder =
+    (folderPrefix || 'product-editor')
+      .replace(/[^a-zA-Z0-9/_-]/g, '_')
+      .replace(/^\/+|\/+$/g, '') || 'product-editor';
 
   const supabase = getSupabase();
   if (supabase && isSupabaseConfigured) {
@@ -292,11 +298,11 @@ export const uploadEditorImageToSupabaseStorage = async (
 
     const dateFolder = new Date().toISOString().split('T')[0];
     const rand = Math.random().toString(36).slice(2, 8);
-    const objectPath = `product-editor/${dateFolder}/${Date.now()}_${rand}.${ext}`;
+    const objectPath = `${safeFolder}/${dateFolder}/${Date.now()}_${rand}.${ext}`;
 
     const envBucket = ((import.meta as any).env?.VITE_SUPABASE_IMAGE_BUCKET || '').trim();
     const candidateBuckets = Array.from(
-      new Set([envBucket, 'images', 'products', 'public', 'quotations'].filter(Boolean))
+      new Set([envBucket, 'products', 'images', 'public', 'quotations'].filter(Boolean))
     );
 
     for (let i = 0; i < candidateBuckets.length; i++) {
@@ -323,6 +329,8 @@ export const uploadEditorImageToSupabaseStorage = async (
               bucket: bucketName,
             };
           }
+        } else {
+          console.warn(`Supabase Storage upload returned error on bucket "${bucketName}":`, error.message);
         }
       } catch (storageErr) {
         console.warn(`Supabase Storage upload failed on bucket "${bucketName}":`, storageErr);
@@ -331,7 +339,7 @@ export const uploadEditorImageToSupabaseStorage = async (
   }
 
   // Fallback to existing upload pipeline when Supabase Storage is unavailable/unconfigured
-  const fallbackUrl = await uploadFile(file, 'product-editor', (p) => {
+  const fallbackUrl = await uploadFile(file, safeFolder, (p) => {
     if (onProgress) onProgress(Math.max(40, p));
   });
   return {

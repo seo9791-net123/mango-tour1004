@@ -154,13 +154,11 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
   }, [onClose]);
 
   const images = useMemo(() => {
-    const list =
-      product.detailImages && product.detailImages.length > 0
-        ? product.detailImages
-        : product.image
-          ? [product.image]
-          : [];
-    return Array.from(new Set(list.filter(Boolean)));
+    const primary = (product.image || '').trim();
+    const gallery = Array.isArray(product.detailImages) ? product.detailImages : [];
+    return Array.from(
+      new Set([primary, ...gallery].map((u) => (u || '').trim()).filter(Boolean))
+    );
   }, [product.detailImages, product.image]);
 
   const typeLabel =

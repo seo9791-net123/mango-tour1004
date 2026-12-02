@@ -29,6 +29,7 @@ interface Props {
   onChange: (html: string) => void;
   placeholder?: string;
   minHeightClass?: string;
+  uploadFolder?: string;
 }
 
 const FONT_SIZE_OPTIONS = [
@@ -71,6 +72,7 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
   onChange,
   placeholder = '상단 툴바의 [제목 크게], [글자 굵게], [본문 중간에 사진 삽입] 버튼으로 글과 사진을 자유롭게 배치해 보세요.',
   minHeightClass = 'min-h-[300px]',
+  uploadFolder = 'product-editor',
 }, ref) => {
   const editorWrapperRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
@@ -668,9 +670,13 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
           await appAlert(`'${file.name}' 파일 용량이 20MB를 초과합니다.`);
           continue;
         }
-        const res = await uploadEditorImageToSupabaseStorage(file, (p) => {
-          setUploadProgress(p);
-        });
+        const res = await uploadEditorImageToSupabaseStorage(
+          file,
+          (p) => {
+            setUploadProgress(p);
+          },
+          uploadFolder
+        );
         if (res.provider === 'supabase_storage') {
           supabaseCount += 1;
         }
@@ -939,9 +945,13 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
             setUploadNotice(null);
 
             try {
-              const res = await uploadEditorImageToSupabaseStorage(file, (p) => {
-                setUploadProgress(p);
-              });
+              const res = await uploadEditorImageToSupabaseStorage(
+                file,
+                (p) => {
+                  setUploadProgress(p);
+                },
+                uploadFolder
+              );
               targetImg.src = res.url;
               targetImg.alt = file.name.replace(/\.[^.]+$/, '') || targetImg.alt || '상품 상세 사진';
               selectedImgRef.current = targetImg;

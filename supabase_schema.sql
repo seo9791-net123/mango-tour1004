@@ -578,3 +578,32 @@ CREATE POLICY "Service or public insert quotations PDF"
   ON storage.objects FOR INSERT
   WITH CHECK (bucket_id = 'quotations');
 
+-- =====================================================================
+-- [추천 상품 이미지 전용 스토리지 버킷 생성] (Product Rich Editor 업로드용)
+-- =====================================================================
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('products', 'products', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+DROP POLICY IF EXISTS "Public read product images" ON storage.objects;
+DROP POLICY IF EXISTS "Admin or public insert product images" ON storage.objects;
+DROP POLICY IF EXISTS "Admin update product images" ON storage.objects;
+DROP POLICY IF EXISTS "Admin delete product images" ON storage.objects;
+
+CREATE POLICY "Public read product images"
+  ON storage.objects FOR SELECT
+  USING (bucket_id = 'products');
+
+CREATE POLICY "Admin or public insert product images"
+  ON storage.objects FOR INSERT
+  WITH CHECK (bucket_id = 'products');
+
+CREATE POLICY "Admin update product images"
+  ON storage.objects FOR UPDATE
+  USING (bucket_id = 'products' AND public.is_mango_admin())
+  WITH CHECK (bucket_id = 'products' AND public.is_mango_admin());
+
+CREATE POLICY "Admin delete product images"
+  ON storage.objects FOR DELETE
+  USING (bucket_id = 'products' AND public.is_mango_admin());
+

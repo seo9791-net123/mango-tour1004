@@ -371,6 +371,98 @@ export const fetchProductsFromCsvSheet = async (csvUrl: string): Promise<Product
   }
 };
 
+/**
+ * 구글 시트 CSV 기반 상품 목록에 Supabase DB 저장 이미지 URL 및 리치 이미지 오버라이드를 병합합니다.
+ * - Supabase DB에 저장된 대표 사진/갤러리/본문 사진이 있으면 최우선 적용
+ * - Supabase DB에 저장된 사진이 없으면 구글 시트의 thumbnail 사진을 기본값으로 사용
+ */
+export const mergeProductsWithSupabaseOverrides = (
+  sheetProducts: Product[],
+  dbProducts: Product[]
+): Product[] => {
+  if (!Array.isArray(sheetProducts) || sheetProducts.length === 0) {
+    return [];
+  }
+
+  const dbMap = new Map<string, Product>();
+  (dbProducts || []).forEach((item) => {
+    const key = String(item?.id || '').trim();
+    if (key) {
+      dbMap.set(key, item);
+    }
+  });
+
+  return sheetProducts.map((sheetProd) => {
+    const key = String(sheetProd.id || '').trim();
+    const dbProd = dbMap.get(key);
+    if (!dbProd) {
+      return normalizeProductFiveStarText(sheetProd);
+    }
+
+    const dbPrimary = (dbProd.image || '').trim();
+    const sheetPrimary = (sheetProd.image || '').trim();
+    const rawDbGallery = Array.isArray(dbProd.detailImages)
+      ? dbProd.detailImages
+      : Array.isArray((dbProd as any).images)
+        ? ((dbProd as any).images as any[])
+        : [];
+    const dbGallery = rawDbGallery
+      .map((u) => String(u || '').trim())
+      .filter(Boolean);
+    const sheetGallery = Array.isArray(sheetProd.detailImages)
+      ? sheetProd.detailImages.map((u) => String(u || '').trim()).filter(Boolean)
+      : [];
+
+    let mergedImage = dbPrimary || sheetPrimary;
+    let mergedDetailImages: string[] | undefined;
+
+    if (dbPrimary) {
+      const extraDbImages = dbGallery.filter(
+        (u) => u !== dbPrimary && !(dbPrimary !== sheetPrimary && dbGallery.length === 1 && u === sheetPrimary)
+      );
+      const extraSheetImages =
+        dbGallery.length === 0
+          ? sheetGallery.filter((u) => u !== dbPrimary && u !== sheetPrimary)
+          : [];
+      mergedDetailImages = Array.from(new Set([dbPrimary, ...extraDbImages, ...extraSheetImages]));
+    } else if (dbGallery.length > 0) {
+      mergedImage = sheetPrimary || dbGallery[0] || '';
+      mergedDetailImages = Array.from(new Set([sheetPrimary, ...dbGallery].filter(Boolean)));
+    } else {
+      mergedDetailImages = sheetGallery.length > 0 ? sheetGallery : undefined;
+    }
+
+    const hasDbRichImages = Boolean(dbProd.detailContent && /<img\b/i.test(dbProd.detailContent));
+    const mergedDetailContent = hasDbRichImages ? dbProd.detailContent : sheetProd.detailContent;
+
+    let mergedItinerary = sheetProd.itinerary;
+    if (Array.isArray(sheetProd.itinerary) && Array.isArray(dbProd.itinerary)) {
+      const dbDayMap = new Map<number, string[]>();
+      dbProd.itinerary.forEach((d) => {
+        if (Array.isArray(d.images) && d.images.length > 0) {
+          dbDayMap.set(d.day, d.images.map((u) => String(u || '').trim()).filter(Boolean));
+        }
+      });
+      if (dbDayMap.size > 0) {
+        mergedItinerary = sheetProd.itinerary.map((dayItem) => {
+          const overrideImages = dbDayMap.get(dayItem.day);
+          return overrideImages && overrideImages.length > 0
+            ? { ...dayItem, images: overrideImages }
+            : dayItem;
+        });
+      }
+    }
+
+    return normalizeProductFiveStarText({
+      ...sheetProd,
+      image: mergedImage,
+      detailImages: mergedDetailImages && mergedDetailImages.length > 0 ? mergedDetailImages : undefined,
+      detailContent: mergedDetailContent,
+      itinerary: mergedItinerary,
+    });
+  });
+};
+
 export const fetchGoogleSheetData = async (sheetId: string = '1uNgl7yiBS1UsLIWUmRI8M3Qin-wNmKmq8EqFio7YlJ0'): Promise<SheetRow[]> => {
   try {
     const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:json`;

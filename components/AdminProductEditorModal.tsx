@@ -63,6 +63,7 @@ const AdminProductEditorModal: React.FC<Props> = ({
   );
   const [isSaving, setIsSaving] = useState(false);
   const [isThumbUploading, setIsThumbUploading] = useState(false);
+  const [thumbUploadNotice, setThumbUploadNotice] = useState<string | null>(null);
   const [isGalleryUploading, setIsGalleryUploading] = useState(false);
   const [uploadingDayIdx, setUploadingDayIdx] = useState<number | null>(null);
   const richEditorRef = useRef<RichTextEditorHandle>(null);
@@ -78,6 +79,7 @@ const AdminProductEditorModal: React.FC<Props> = ({
     setHighlightsDraft(
       initialProduct.highlightSummary ? [...initialProduct.highlightSummary] : []
     );
+    setThumbUploadNotice(null);
     setActiveCoreEditorTab('keyPoint');
   }, [isOpen, initialProduct]);
 
@@ -94,14 +96,54 @@ const AdminProductEditorModal: React.FC<Props> = ({
 
   if (!isOpen) return null;
 
+  const getProductUploadFolder = (suffix?: string) => {
+    const cleanId = (draft.id || 'draft').replace(/[^a-zA-Z0-9_-]/g, '_');
+    return suffix ? `products/${cleanId}/${suffix}` : `products/${cleanId}`;
+  };
+
+  const syncPrimaryImageIntoGallery = (
+    nextPrimary: string,
+    prevPrimary: string,
+    prevGallery?: string[]
+  ): string[] | undefined => {
+    const cleanNext = (nextPrimary || '').trim();
+    const cleanPrev = (prevPrimary || '').trim();
+    const existing = Array.isArray(prevGallery)
+      ? prevGallery.map((u) => (u || '').trim()).filter(Boolean)
+      : [];
+
+    if (!cleanNext) {
+      return existing.length > 0 ? existing : undefined;
+    }
+
+    const remaining = existing.filter(
+      (u) => u !== cleanNext && (!cleanPrev || cleanPrev === cleanNext || u !== cleanPrev)
+    );
+    return Array.from(new Set([cleanNext, ...remaining]));
+  };
+
   const handleThumbnailUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setIsThumbUploading(true);
+    setThumbUploadNotice(null);
     try {
-      const res = await uploadEditorImageToSupabaseStorage(file);
-      setDraft((prev) => ({ ...prev, image: res.url }));
+      const res = await uploadEditorImageToSupabaseStorage(
+        file,
+        undefined,
+        getProductUploadFolder('thumbnail')
+      );
+      setDraft((prev) => ({
+        ...prev,
+        image: res.url,
+        detailImages: syncPrimaryImageIntoGallery(res.url, prev.image, prev.detailImages),
+      }));
+      setThumbUploadNotice(
+        res.provider === 'supabase_storage'
+          ? `✅ Supabase Storage(${res.bucket || 'products'}) 업로드 완료 · [수정 내용 저장]을 눌러 DB에 반영하세요.`
+          : '✅ 이미지 업로드 완료 · [수정 내용 저장]을 눌러 DB에 반영하세요.'
+      );
     } catch (err: any) {
       await appAlert(`대표 이미지 업로드 중 오류가 발생했습니다: ${err?.message || ''}`);
     } finally {
@@ -117,12 +159,16 @@ const AdminProductEditorModal: React.FC<Props> = ({
     try {
       const uploadedUrls: string[] = [];
       for (const file of files) {
-        const res = await uploadEditorImageToSupabaseStorage(file);
+        const res = await uploadEditorImageToSupabaseStorage(
+          file,
+          undefined,
+          getProductUploadFolder('gallery')
+        );
         uploadedUrls.push(res.url);
       }
       setDraft((prev) => ({
         ...prev,
-        detailImages: [...(prev.detailImages || []), ...uploadedUrls],
+        detailImages: Array.from(new Set([...(prev.detailImages || []), ...uploadedUrls])),
       }));
     } catch (err: any) {
       await appAlert(`상세 갤러리 이미지 업로드 오류: ${err?.message || ''}`);
@@ -213,7 +259,11 @@ const AdminProductEditorModal: React.FC<Props> = ({
       const targets = files.slice(0, remainSlots);
       const uploadedUrls: string[] = [];
       for (const file of targets) {
-        const res = await uploadEditorImageToSupabaseStorage(file);
+        const res = await uploadEditorImageToSupabaseStorage(
+          file,
+          undefined,
+          getProductUploadFolder(`day-${dayIdx + 1}`)
+        );
         uploadedUrls.push(res.url);
       }
       if (uploadedUrls.length > 0) {
@@ -335,9 +385,18 @@ const AdminProductEditorModal: React.FC<Props> = ({
       if (val) cleanedNotices[k] = val;
     });
 
+    const cleanPrimaryImage = (draft.image || '').trim();
+    const syncedDetailImages = syncPrimaryImageIntoGallery(
+      cleanPrimaryImage,
+      initialProduct.image || '',
+      draft.detailImages
+    );
+
     const finalProduct: Product = {
       ...draft,
       title: cleanTitle,
+      image: cleanPrimaryImage,
+      detailImages: syncedDetailImages,
       location: (draft.location || '').trim() || '호치민',
       duration: (draft.duration || '').trim() || '3박 5일',
       price: Math.max(0, Number(draft.price) || 0),
@@ -533,6 +592,9 @@ const AdminProductEditorModal: React.FC<Props> = ({
                     placeholder="https://... 또는 /images/products/..."
                     className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-[#0A7E54] outline-none text-xs text-gray-700"
                   />
+                  {thumbUploadNotice && (
+                    <p className="text-[11px] font-bold text-[#0A7E54]">{thumbUploadNotice}</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -673,7 +735,12 @@ const AdminProductEditorModal: React.FC<Props> = ({
               </div>
             </div>
 
-            <RichTextEditor ref={richEditorRef} value={richContent} onChange={setRichContent} />
+            <RichTextEditor
+              ref={richEditorRef}
+              value={richContent}
+              onChange={setRichContent}
+              uploadFolder={getProductUploadFolder('editor')}
+            />
           </div>
 
           {/* 3. Dedicated Inclusions & Exclusions Inputs */}
