@@ -1,20 +1,94 @@
-
 import React, { useState, useEffect } from 'react';
-import { PageContent } from '../types';
+import { PageContent, Product, PageSection } from '../types';
+import SectionDetailModal from './SectionDetailModal';
 import SliderPopup from './SliderPopup';
-import PageSectionList from './PageSectionList';
 import { getFreshImageUrl } from '../utils/imageUtils';
+import { stripHtmlToPlainText } from '../utils/richTextUtils';
+import { Compass, ArrowRight } from 'lucide-react';
 
 interface Props {
   content: PageContent;
+  products?: Product[];
+  onSelectProduct?: (product: Product) => void;
   onBack?: () => void;
 }
 
+const extractFirstImgSrc = (html: string): string | null => {
+  if (!html) return null;
+  const match = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+  return match && match[1] ? match[1] : null;
+};
+
+const GolfMagazineCard: React.FC<{
+  section: PageSection;
+  fallbackImage: string;
+  onClick: () => void;
+}> = ({ section, fallbackImage, onClick }) => {
+  const [imgBroken, setImgBroken] = useState(false);
+  const htmlImg = extractFirstImgSrc(section.content || section.detailContent || '');
+  const coverImg = htmlImg || section.detailImages?.[0] || fallbackImage;
+  const imageUrl = getFreshImageUrl(coverImg);
+  const previewText = stripHtmlToPlainText(section.content || section.detailContent || '');
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group text-left bg-white rounded-3xl border border-black/[0.08] overflow-hidden hover:-translate-y-1 hover:shadow-xl transition-all duration-300 flex flex-col cursor-pointer"
+    >
+      <div className="relative w-full aspect-video bg-gray-900 overflow-hidden">
+        {imageUrl && !imgBroken ? (
+          <img
+            src={imageUrl}
+            alt={section.title}
+            referrerPolicy="no-referrer"
+            onError={() => setImgBroken(true)}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          />
+        ) : (
+          <div className="w-full h-full bg-gradient-to-br from-[#064e3b] via-[#0a5c44] to-[#022c22] flex flex-col items-center justify-center p-4 text-center text-white/90">
+            <Compass className="w-8 h-8 text-amber-300 mb-2 animate-pulse" />
+            <span className="text-xs font-bold line-clamp-2">{section.title}</span>
+          </div>
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+        <span className="absolute top-3 left-3 bg-[#0A7E54] text-white text-[11px] font-extrabold px-3 py-1 rounded-full shadow-md">
+          Golf Magazine
+        </span>
+      </div>
+
+      <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
+        <div>
+          <h3 className="text-lg sm:text-xl font-black text-gray-900 group-hover:text-[#0A7E54] transition-colors leading-snug line-clamp-2">
+            {section.title}
+          </h3>
+          <p className="mt-2 text-sm text-gray-600 line-clamp-3 font-normal leading-relaxed">
+            {previewText || '베트남 하이엔드 골프 투어의 감동적인 스토리를 만나보세요.'}
+          </p>
+        </div>
+
+        <div className="pt-4 border-t border-gray-100 flex items-center justify-between">
+          <span className="text-xs font-bold text-[#0A7E54] flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+            <span>스토리 자세히 읽기</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </span>
+        </div>
+      </div>
+    </button>
+  );
+};
+
 const GolfPage: React.FC<Props> = ({ content }) => {
+  const [selectedSection, setSelectedSection] = useState<PageSection | null>(null);
   const [isSliderOpen, setIsSliderOpen] = useState(false);
 
   useEffect(() => {
     const handleSubViewBack = (e: any) => {
+      if (selectedSection) {
+        setSelectedSection(null);
+        e?.detail?.handled?.();
+        return;
+      }
       if (isSliderOpen) {
         setIsSliderOpen(false);
         e?.detail?.handled?.();
@@ -23,99 +97,115 @@ const GolfPage: React.FC<Props> = ({ content }) => {
     };
     window.addEventListener('mango_subview_back', handleSubViewBack as EventListener);
     return () => window.removeEventListener('mango_subview_back', handleSubViewBack as EventListener);
-  }, [isSliderOpen]);
+  }, [selectedSection, isSliderOpen]);
+
+  const defaultHero = content.heroImage || '/assets/images/og_share_banner_1794831190273.jpg';
+  const gallery = content.galleryImages || [];
+  const sections = content.sections || [];
 
   return (
-    <div className="bg-[#F2F2F7] text-[#3A3A3C] font-sans">
-      {/* Compact Hero */}
-      <div className="w-full bg-[#F2F2F7] pb-2 md:pb-3">
+    <div className="bg-[#F2F2F7] text-[#3A3A3C] font-sans min-h-screen pb-16">
+      {/* Magazine Hero Banner */}
+      <div className="w-full bg-[#F2F2F7] pb-2 md:pb-4">
         <div className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-3">
           <section
-            className="relative h-[220px] md:h-[240px] lg:h-[260px] flex items-center justify-center overflow-hidden bg-black rounded-none md:rounded-[20px] shadow-none md:shadow-sm"
+            className="relative h-48 md:h-64 flex items-center justify-center overflow-hidden bg-black rounded-none md:rounded-[24px] shadow-sm"
             style={{ transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
           >
-            <div
-              className="absolute inset-0 z-0 bg-cover bg-center"
-              style={{ transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
+            <div className="absolute inset-0 z-0 bg-cover bg-center">
+              <img
+                src={getFreshImageUrl(defaultHero)}
+                alt="Golf Magazine Hero"
+                className="w-full h-full object-cover object-center opacity-65"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/30"></div>
+            </div>
+
+            <div className="relative z-10 text-center px-4 max-w-3xl">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 backdrop-blur-md text-emerald-300 text-xs font-extrabold mb-2 border border-emerald-400/30">
+                <Compass className="w-3.5 h-3.5" />
+                <span>VIETNAM LUXURY GOLF MAGAZINE</span>
+              </span>
+              <h1 className="text-xl xs:text-2xl sm:text-3xl md:text-4xl font-black text-white mb-2 tracking-tight drop-shadow-md">
+                {content.heroTitle || '베트남 하이엔드 골프 여행 에디토리얼'}
+              </h1>
+              <p className="text-xs sm:text-sm font-medium text-emerald-100 tracking-wide">
+                {content.heroSubtitle || '아시아 최고의 명문 코스에서 즐기는 품격 있는 라운딩과 프라이빗 휴식'}
+              </p>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      {/* Main Magazine Container */}
+      <div className="max-w-7xl mx-auto px-4 space-y-6">
+        {/* Magazine Cover Intro Box */}
+        <div className="bg-white rounded-3xl shadow-xs p-6 sm:p-8 md:p-10 border border-black/[0.04] grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          {content.introImage && (
+            <div className="lg:col-span-5 rounded-2xl overflow-hidden aspect-video bg-gray-100 shadow-sm">
+              <img
+                src={getFreshImageUrl(content.introImage)}
+                alt="Intro"
+                className="w-full h-full object-cover"
+              />
+            </div>
+          )}
+          <div className={`${content.introImage ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-3`}>
+            <span className="text-xs font-extrabold text-[#0A7E54] tracking-widest uppercase">
+              EDITORIAL INTRODUCTION
+            </span>
+            <h2 className="text-xl sm:text-2xl md:text-3xl font-black text-gray-900 leading-tight">
+              {content.introTitle || '베트남 골프의 새로운 기준을 제시합니다'}
+            </h2>
+            <p className="text-sm sm:text-base text-gray-700 leading-relaxed font-normal whitespace-pre-line">
+              {content.introText || '천혜의 자연 경관 속에서 펼쳐지는 월드 클래스 골프 코스. 망고투어가 엄선한 하이엔드 골프 매거진 스토리로 여러분을 초대합니다.'}
+            </p>
+          </div>
+        </div>
+
+        {/* Magazine Articles Grid (Sections) */}
+        {sections.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {sections.map((sec, idx) => {
+              const fallback = gallery[idx % gallery.length] || defaultHero;
+              return (
+                <GolfMagazineCard
+                  key={idx}
+                  section={sec}
+                  fallbackImage={fallback}
+                  onClick={() => setSelectedSection(sec)}
+                />
+              );
+            })}
+          </div>
+        )}
+
+        {/* Additional Magazine Lookbook Slides CTA */}
+        {content.slides && content.slides.length > 0 && (
+          <div className="bg-white rounded-3xl p-8 text-center border border-black/[0.04] space-y-3">
+            <h3 className="text-lg font-black text-gray-900">LUXURY GOLF LOOKBOOK</h3>
+            <p className="text-xs sm:text-sm text-gray-600">생생한 현장 화보와 룩북 슬라이드를 통해 베트남 명문 골프장의 분위기를 미리 느껴보세요.</p>
+            <button
+              type="button"
+              onClick={() => setIsSliderOpen(true)}
+              className="inline-flex items-center justify-center px-6 py-3 bg-[#0A7E54] hover:bg-[#086945] text-white rounded-2xl text-xs sm:text-sm font-extrabold transition shadow-sm cursor-pointer"
             >
-              <img src={getFreshImageUrl(content.heroImage)} alt="Hero" className="w-full h-full object-cover object-center opacity-60" />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/25"></div>
-            </div>
-
-            <div className="relative z-10 text-center px-4">
-               <p className="text-[10px] sm:text-xs font-semibold tracking-[0.2em] uppercase text-emerald-300 mb-1">{content.heroSubtitle}</p>
-               <h1 className="text-xl xs:text-2xl md:text-4xl font-bold tracking-tight text-white drop-shadow mb-1.5 uppercase leading-tight">{content.heroTitle}</h1>
-               <div className="flex justify-center gap-1.5">
-                  <span className="bg-white/20 backdrop-blur-sm px-2.5 py-0.5 rounded-full text-[10px] text-white font-medium whitespace-nowrap">#명문골프장</span>
-                  <span className="bg-white/20 backdrop-blur-sm px-2.5 py-0.5 rounded-full text-[10px] text-white font-medium whitespace-nowrap">#VIP의전</span>
-               </div>
-            </div>
-          </section>
-        </div>
+              화보 룩북 슬라이드 전체보기
+            </button>
+          </div>
+        )}
       </div>
 
-      <section className="pt-0 pb-2.5 md:pb-4">
-        <div className="max-w-7xl mx-auto px-0 md:px-4 text-left space-y-2.5 md:space-y-4">
-           <div className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm p-5 sm:p-6 md:p-7">
-              <h2 className="text-xl xs:text-2xl md:text-3xl font-bold uppercase mb-2 tracking-tight text-gray-900">{content.introTitle}</h2>
-              <p className="text-sm xs:text-base md:text-lg leading-relaxed text-[#3A3A3C] font-normal whitespace-pre-line">{content.introText}</p>
-           </div>
-           
-           <PageSectionList sections={content.sections} pageLabel="골프" />
+      {/* Section Detail Modal (Magazine Article View) */}
+      {selectedSection && (
+        <SectionDetailModal
+          section={selectedSection}
+          pageLabel="골프 매거진"
+          onClose={() => setSelectedSection(null)}
+        />
+      )}
 
-           <div className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm p-5 sm:p-6 md:p-7">
-             <div className="mb-4">
-                <h3 className="text-[#0A7E54] font-semibold tracking-wider text-xs mb-0.5 uppercase">GALLERY</h3>
-                <h2 className="text-xl xs:text-2xl font-bold text-gray-900 tracking-tight">골프 코스 갤러리</h2>
-             </div>
-             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-                {content.galleryImages.map((img, idx) => (
-                   <div key={idx} className="group relative overflow-hidden rounded-2xl h-32 xs:h-36 sm:h-40 bg-[#F2F2F7]">
-                      <img src={getFreshImageUrl(img)} className="w-full h-full object-cover transform group-hover:scale-105 transition duration-500" alt={`Golf Gallery ${idx}`} />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-2.5">
-                         <p className="text-white font-semibold text-[11px] uppercase tracking-wider">Golf Course {idx + 1}</p>
-                      </div>
-                   </div>
-                ))}
-             </div>
-
-             {content.slides && content.slides.length > 0 && (
-                <div className="mt-5">
-                  <button 
-                    onClick={() => setIsSliderOpen(true)}
-                    className="w-full sm:w-auto px-6 py-3 bg-[#0A7E54] text-white rounded-2xl font-semibold text-xs sm:text-sm hover:bg-[#086945] active:scale-95 transition-all duration-200 flex items-center justify-center gap-2 mx-auto whitespace-nowrap cursor-pointer"
-                  >
-                    <span>상세 갤러리 슬라이드 보기</span>
-                  </button>
-                </div>
-             )}
-           </div>
-        </div>
-      </section>
-
-      <div className="pb-0">
-        <div className="max-w-7xl mx-auto px-0 md:px-4">
-          <section className="p-5 sm:p-6 md:p-8 bg-gray-900 text-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-8 items-center overflow-hidden">
-             <img src={getFreshImageUrl(content.introImage)} className="w-full h-[200px] xs:h-[240px] md:h-[280px] object-cover rounded-2xl opacity-95" alt="Golf Service" />
-             <div className="space-y-3.5">
-                <h3 className="text-lg xs:text-xl font-bold text-white tracking-tight">MANGO TOUR만의 특별한 골프 케어</h3>
-                <ul className="space-y-2.5 text-xs xs:text-sm font-normal text-gray-300">
-                   <li className="flex items-center gap-2"><span className="text-emerald-400 font-bold">✓</span> 전일정 전용 차량 및 전문 매니저 동행</li>
-                   <li className="flex items-center gap-2"><span className="text-emerald-400 font-bold">✓</span> 골프장 티업 타임 우선 배정 권한</li>
-                   <li className="flex items-center gap-2"><span className="text-emerald-400 font-bold">✓</span> 라운딩 후 최고급 스파 및 석식 예약</li>
-                   <li className="flex items-center gap-2"><span className="text-emerald-400 font-bold">✓</span> 단체 행사 및 대회 기획 지원</li>
-                </ul>
-                <button 
-                  onClick={() => window.open('https://open.kakao.com/o/sSFSVlZi', '_blank', 'noopener,noreferrer')}
-                  className="w-full sm:w-auto bg-[#0A7E54] hover:bg-[#086945] text-white px-6 py-3 rounded-2xl font-semibold text-xs xs:text-sm active:scale-95 transition-all duration-200 whitespace-nowrap cursor-pointer"
-                >
-                  골프 투어 맞춤 견적 신청
-                </button>
-             </div>
-          </section>
-        </div>
-      </div>
-
+      {/* Lookbook Slider Popup */}
       {isSliderOpen && content.slides && (
         <SliderPopup slides={content.slides} onClose={() => setIsSliderOpen(false)} />
       )}

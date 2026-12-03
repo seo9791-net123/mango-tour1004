@@ -392,6 +392,89 @@ export interface UnitPrices {
   guide: number;
 }
 
+export interface GolfCourseSpecItem {
+  label: string;
+  value: string;
+}
+
+export interface GolfCoursePriceRow {
+  label: string;
+  value: string;
+}
+
+export interface GolfCourseItem {
+  id: string;
+  region: string;
+  name: string;
+  badge: string;
+  specsRaw: string;
+  specs: GolfCourseSpecItem[];
+  facilities: string[];
+  priceGuideRaw: string;
+  priceGuideLines: GolfCoursePriceRow[];
+  pricePreview: string;
+  images: string[];
+  overview: string;
+  summary: string;
+  courseTipsRaw: string;
+  courseTipLines: string[];
+  relatedTourIds: string[];
+}
+
+export interface HotelVillaItem {
+  id: string;
+  region: string;
+  category: string;
+  name: string;
+  badge: string;
+  specsRaw: string;
+  specs: GolfCourseSpecItem[];
+  facilities: string[];
+  priceGuideRaw: string;
+  priceGuideLines: GolfCoursePriceRow[];
+  pricePreview: string;
+  images: string[];
+  overview: string;
+  summary: string;
+  relatedTourIds: string[];
+}
+
+export interface TourItem {
+  id: string;
+  region: string;
+  category: string;
+  name: string;
+  badge: string;
+  specsRaw: string;
+  specs: GolfCourseSpecItem[];
+  highlights: string[];
+  priceGuideRaw: string;
+  priceGuideLines: GolfCoursePriceRow[];
+  pricePreview: string;
+  images: string[];
+  overview: string;
+  summary: string;
+  relatedTourIds: string[];
+}
+
+export interface BusinessItem {
+  id: string;
+  region: string;
+  category: string;
+  name: string;
+  badge: string;
+  specsRaw: string;
+  specs: GolfCourseSpecItem[];
+  services: string[];
+  priceGuideRaw: string;
+  priceGuideLines: GolfCoursePriceRow[];
+  pricePreview: string;
+  images: string[];
+  overview: string;
+  summary: string;
+  relatedTourIds: string[];
+}
+
 declare global {
   interface Window {
     aistudio: {

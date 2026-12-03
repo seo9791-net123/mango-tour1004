@@ -1,107 +1,217 @@
 import React, { useState, useEffect } from 'react';
-import { PageContent } from '../types';
+import { PageContent, Product, PageSection } from '../types';
+import SectionDetailModal from './SectionDetailModal';
 import SliderPopup from './SliderPopup';
-import PageSectionList from './PageSectionList';
 import { getFreshImageUrl } from '../utils/imageUtils';
+import { stripHtmlToPlainText } from '../utils/richTextUtils';
+import { Compass, ArrowRight } from 'lucide-react';
 
 interface Props {
   content: PageContent;
+  products?: Product[];
+  onSelectProduct?: (product: Product) => void;
   onBack?: () => void;
 }
 
-const HotelVillaPage: React.FC<Props> = ({ content }) => {
+const extractFirstImgSrc = (html: string): string | null => {
+  if (!html) return null;
+  const match = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+  return match && match[1] ? match[1] : null;
+};
+
+const MagazineCard: React.FC<{
+  section: PageSection;
+  badgeLabel: string;
+  fallbackImage: string;
+  onClick: () => void;
+}> = ({ section, badgeLabel, fallbackImage, onClick }) => {
+  const [imgBroken, setImgBroken] = useState(false);
+  const htmlImg = extractFirstImgSrc(section.content || section.detailContent || '');
+  const coverImg = htmlImg || section.detailImages?.[0] || fallbackImage;
+  const imageUrl = getFreshImageUrl(coverImg);
+  const previewText = stripHtmlToPlainText(section.content || section.detailContent || '');
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group text-left bg-white rounded-3xl border border-black/[0.08] overflow-hidden hover:-translate-y-1 hover:shadow-xl transition-all duration-300 flex flex-col cursor-pointer"
+    >
+      <div className="relative w-full aspect-video bg-gray-900 overflow-hidden">
+        {imageUrl && !imgBroken ? (
+          <img
+            src={imageUrl}
+            alt={section.title}
+            referrerPolicy="no-referrer"
+            onError={() => setImgBroken(true)}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          />
+        ) : (
+          <div className="w-full h-full bg-gradient-to-br from-[#064e3b] via-[#0a5c44] to-[#022c22] flex flex-col items-center justify-center p-4 text-center text-white/90">
+            <Compass className="w-8 h-8 text-amber-300 mb-2 animate-pulse" />
+            <span className="text-xs font-bold line-clamp-2">{section.title}</span>
+          </div>
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+        <span className="absolute top-3 left-3 bg-[#0A7E54] text-white text-[11px] font-extrabold px-3 py-1 rounded-full shadow-md">
+          {badgeLabel}
+        </span>
+      </div>
+
+      <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
+        <div>
+          <h3 className="text-lg sm:text-xl font-black text-gray-900 group-hover:text-[#0A7E54] transition-colors leading-snug line-clamp-2">
+            {section.title}
+          </h3>
+          <p className="mt-2 text-sm text-gray-600 line-clamp-3 font-normal leading-relaxed">
+            {previewText || '프리미엄 큐레이션 스토리를 만나보세요.'}
+          </p>
+        </div>
+
+        <div className="pt-4 border-t border-gray-100 flex items-center justify-between">
+          <span className="text-xs font-bold text-[#0A7E54] flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+            <span>스토리 자세히 읽기</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </span>
+        </div>
+      </div>
+    </button>
+  );
+};
+
+const GenericMagazinePage: React.FC<Props & { badgeLabel: string; pageLabel: string }> = ({
+  content,
+  badgeLabel,
+  pageLabel,
+}) => {
+  const [selectedSection, setSelectedSection] = useState<PageSection | null>(null);
   const [isSliderOpen, setIsSliderOpen] = useState(false);
 
   useEffect(() => {
     const handleSubViewBack = (e: any) => {
+      if (selectedSection) {
+        setSelectedSection(null);
+        e?.detail?.handled?.();
+        return;
+      }
       if (isSliderOpen) {
         setIsSliderOpen(false);
         e?.detail?.handled?.();
+        return;
       }
     };
     window.addEventListener('mango_subview_back', handleSubViewBack as EventListener);
     return () => window.removeEventListener('mango_subview_back', handleSubViewBack as EventListener);
-  }, [isSliderOpen]);
+  }, [selectedSection, isSliderOpen]);
+
+  const defaultHero = content.heroImage || '/assets/images/og_share_banner_1794831190273.jpg';
+  const gallery = content.galleryImages || [];
+  const sections = content.sections || [];
 
   return (
-    <div className="bg-[#F2F2F7] text-[#3A3A3C] font-sans">
-      {/* Compact Hero */}
-      <div className="w-full bg-[#F2F2F7] pb-2 md:pb-3">
+    <div className="bg-[#F2F2F7] text-[#3A3A3C] font-sans min-h-screen pb-16">
+      {/* Slim Hero Banner (h-48 md:h-64) */}
+      <div className="w-full bg-[#F2F2F7] pb-2 md:pb-4">
         <div className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-3">
           <section
-            className="relative h-[220px] md:h-[240px] lg:h-[260px] flex items-center justify-center overflow-hidden bg-black rounded-none md:rounded-[20px] shadow-none md:shadow-sm"
+            className="relative h-48 md:h-64 flex items-center justify-center overflow-hidden bg-black rounded-none md:rounded-[24px] shadow-sm"
             style={{ transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
           >
-            <div
-              className="absolute inset-0 z-0 bg-cover bg-center"
-              style={{ transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
-            >
-              <img src={getFreshImageUrl(content.heroImage)} alt="Hero" className="w-full h-full object-cover object-center opacity-60" />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/25"></div>
+            <div className="absolute inset-0 z-0 bg-cover bg-center">
+              <img
+                src={getFreshImageUrl(defaultHero)}
+                alt={pageLabel}
+                className="w-full h-full object-cover object-center opacity-65"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/30"></div>
             </div>
 
-            <div className="relative z-10 text-center px-4">
-               <h1 className="text-xl xs:text-2xl sm:text-3xl md:text-4xl font-bold text-white drop-shadow mb-0.5 sm:mb-1 uppercase tracking-tight">{content.heroTitle}</h1>
-               <p className="text-[10px] xs:text-[11px] md:text-sm font-semibold tracking-[0.2em] text-emerald-300 uppercase">{content.heroSubtitle}</p>
+            <div className="relative z-10 text-center px-4 max-w-3xl">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 backdrop-blur-md text-emerald-300 text-xs font-extrabold mb-2 border border-emerald-400/30">
+                <Compass className="w-3.5 h-3.5" />
+                <span>{badgeLabel}</span>
+              </span>
+              <h1 className="text-xl xs:text-2xl sm:text-3xl md:text-4xl font-black text-white mb-2 tracking-tight drop-shadow-md">
+                {content.heroTitle || `${pageLabel} 큐레이션 매거진`}
+              </h1>
+              <p className="text-xs sm:text-sm font-medium text-emerald-100 tracking-wide">
+                {content.heroSubtitle || '망고투어가 엄선한 프리미엄 베트남 여행 가이드북'}
+              </p>
             </div>
           </section>
         </div>
       </div>
 
-      <section className="pt-0 pb-0">
-        <div className="max-w-7xl mx-auto px-0 md:px-4 space-y-2.5 md:space-y-4">
-          <div className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm p-5 sm:p-6 md:p-7 flex flex-col md:flex-row gap-5 sm:gap-8 items-center">
-             <div className="flex-1 space-y-3">
-                <h2 className="text-xl xs:text-2xl md:text-3xl font-bold uppercase leading-tight text-gray-900 tracking-tight">{content.introTitle}</h2>
-                <p className="text-sm xs:text-base md:text-lg leading-relaxed text-[#3A3A3C] font-normal whitespace-pre-line">{content.introText}</p>
-                {content.slides && content.slides.length > 0 && (
-                  <button 
-                    onClick={() => setIsSliderOpen(true)}
-                    className="mt-3 w-full sm:w-auto justify-center px-6 py-3 bg-[#0A7E54] text-white rounded-2xl font-semibold text-xs xs:text-sm hover:bg-[#086945] active:scale-95 transition-all duration-200 flex items-center gap-2 whitespace-nowrap cursor-pointer"
-                  >
-                    <span>상세 갤러리 슬라이드 보기</span>
-                  </button>
-                )}
-             </div>
-             <div className="w-full flex-1 relative group cursor-pointer" onClick={() => content.slides && content.slides.length > 0 && setIsSliderOpen(true)}>
-                <img src={getFreshImageUrl(content.introImage)} className="w-full h-[200px] xs:h-[240px] md:h-[280px] object-cover rounded-2xl group-hover:scale-[1.02] transition duration-500" alt="Intro" />
-                {content.slides && content.slides.length > 0 && (
-                  <div className="absolute inset-0 bg-black/20 group-hover:bg-black/40 rounded-2xl flex items-center justify-center opacity-0 group-hover:opacity-100 transition duration-300">
-                    <span className="text-white font-semibold text-xs xs:text-sm bg-black/50 px-4 py-2 rounded-full backdrop-blur-sm whitespace-nowrap">슬라이드 보기</span>
-                  </div>
-                )}
-             </div>
-          </div>
-
-          <PageSectionList sections={content.sections} pageLabel="호텔&빌라" />
-
-          <div className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm p-5 sm:p-6 md:p-7">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-               {content.galleryImages.map((img, idx) => (
-                  <div key={idx} className="group overflow-hidden rounded-2xl h-32 xs:h-36 sm:h-40 relative bg-[#F2F2F7]">
-                     <img src={getFreshImageUrl(img)} className="w-full h-full object-cover transform group-hover:scale-105 transition duration-500" alt={`Villa ${idx}`} />
-                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-80 group-hover:opacity-100 transition-opacity duration-300"></div>
-                     <div className="absolute bottom-2.5 left-2.5 text-white">
-                        <p className="text-[9px] uppercase font-semibold text-emerald-300">Accommodation</p>
-                        <h4 className="text-[11px] font-bold">Stay Gallery {idx + 1}</h4>
-                     </div>
-                  </div>
-               ))}
+      {/* Main Container */}
+      <div className="max-w-7xl mx-auto px-4 space-y-6">
+        {/* Intro Box */}
+        <div className="bg-white rounded-3xl shadow-xs p-6 sm:p-8 md:p-10 border border-black/[0.04] grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          {content.introImage && (
+            <div className="lg:col-span-5 rounded-2xl overflow-hidden aspect-video bg-gray-100 shadow-sm">
+              <img
+                src={getFreshImageUrl(content.introImage)}
+                alt="Intro"
+                className="w-full h-full object-cover"
+              />
             </div>
-          </div>
-
-          <div className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm p-5 sm:p-6 text-center">
-            <h2 className="text-base xs:text-lg font-bold mb-3 text-gray-900 tracking-tight">완벽한 휴식을 위한 큐레이션</h2>
-            <div className="flex flex-wrap justify-center gap-2">
-               <span className="bg-[#ECFDF5] px-3.5 py-1.5 rounded-full text-xs font-semibold text-[#0A7E54] whitespace-nowrap">#고급호텔</span>
-               <span className="bg-[#ECFDF5] px-3.5 py-1.5 rounded-full text-xs font-semibold text-[#0A7E54] whitespace-nowrap">#독채풀빌라</span>
-               <span className="bg-[#ECFDF5] px-3.5 py-1.5 rounded-full text-xs font-semibold text-[#0A7E54] whitespace-nowrap">#오션뷰리조트</span>
-               <span className="bg-[#ECFDF5] px-3.5 py-1.5 rounded-full text-xs font-semibold text-[#0A7E54] whitespace-nowrap">#시내중심</span>
-            </div>
+          )}
+          <div className={`${content.introImage ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-3`}>
+            <span className="text-xs font-extrabold text-[#0A7E54] tracking-widest uppercase">
+              EDITORIAL INTRODUCTION
+            </span>
+            <h2 className="text-xl sm:text-2xl md:text-3xl font-black text-gray-900 leading-tight">
+              {content.introTitle || `${pageLabel} 특별 스토리`}
+            </h2>
+            <p className="text-sm sm:text-base text-gray-700 leading-relaxed font-normal whitespace-pre-line">
+              {content.introText || '베트남 현지에서 경험하는 가장 특별하고 가치 있는 여정을 만나보세요.'}
+            </p>
           </div>
         </div>
-      </section>
 
+        {/* Sections Grid */}
+        {sections.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {sections.map((sec, idx) => {
+              const fallback = gallery[idx % gallery.length] || defaultHero;
+              return (
+                <MagazineCard
+                  key={idx}
+                  section={sec}
+                  badgeLabel={badgeLabel}
+                  fallbackImage={fallback}
+                  onClick={() => setSelectedSection(sec)}
+                />
+              );
+            })}
+          </div>
+        )}
+
+        {/* Lookbook Slides CTA */}
+        {content.slides && content.slides.length > 0 && (
+          <div className="bg-white rounded-3xl p-8 text-center border border-black/[0.04] space-y-3">
+            <h3 className="text-lg font-black text-gray-900">{pageLabel.toUpperCase()} LOOKBOOK</h3>
+            <p className="text-xs sm:text-sm text-gray-600">생생한 현장 화보와 룩북 슬라이드를 통해 베트남의 아름다운 풍경을 확인해 보세요.</p>
+            <button
+              type="button"
+              onClick={() => setIsSliderOpen(true)}
+              className="inline-flex items-center justify-center px-6 py-3 bg-[#0A7E54] hover:bg-[#086945] text-white rounded-2xl text-xs sm:text-sm font-extrabold transition shadow-sm cursor-pointer"
+            >
+              화보 룩북 슬라이드 전체보기
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Detail Modal */}
+      {selectedSection && (
+        <SectionDetailModal
+          section={selectedSection}
+          pageLabel={pageLabel}
+          onClose={() => setSelectedSection(null)}
+        />
+      )}
+
+      {/* Lookbook Slider Popup */}
       {isSliderOpen && content.slides && (
         <SliderPopup slides={content.slides} onClose={() => setIsSliderOpen(false)} />
       )}
@@ -109,4 +219,31 @@ const HotelVillaPage: React.FC<Props> = ({ content }) => {
   );
 };
 
+export const HotelVillaPage: React.FC<Props> = (props) => (
+  <GenericMagazinePage {...props} badgeLabel="Stay Magazine" pageLabel="호텔&빌라" />
+);
 export default HotelVillaPage;
+
+export const TourPage: React.FC<Props> = (props) => (
+  <GenericMagazinePage {...props} badgeLabel="Travel Magazine" pageLabel="관광" />
+);
+
+export const FoodPage: React.FC<Props> = (props) => (
+  <GenericMagazinePage {...props} badgeLabel="Gourmet Magazine" pageLabel="먹거리" />
+);
+
+export const CulturePage: React.FC<Props> = (props) => (
+  <GenericMagazinePage {...props} badgeLabel="Culture Magazine" pageLabel="베트남 문화" />
+);
+
+export const ForMenPage: React.FC<Props> = (props) => (
+  <GenericMagazinePage {...props} badgeLabel="Gentleman's Magazine" pageLabel="FOR MEN" />
+);
+
+export const BusinessPage: React.FC<Props> = (props) => (
+  <GenericMagazinePage {...props} badgeLabel="Business Magazine" pageLabel="비지니스" />
+);
+
+export const EventPage: React.FC<Props> = (props) => (
+  <GenericMagazinePage {...props} badgeLabel="Special Issue" pageLabel="이벤트" />
+);

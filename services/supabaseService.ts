@@ -20,7 +20,8 @@ import {
   INITIAL_VIDEOS, 
   INITIAL_POSTS, 
   HERO_IMAGES, 
-  SUB_MENU_ITEMS, 
+  SUB_MENU_ITEMS,
+  normalizeMenuItemsOrder,
   INITIAL_PAGE_CONTENTS, 
   INITIAL_POPUP, 
   INITIAL_RECOMMENDED_DISCOUNT_POPUP,
@@ -400,6 +401,7 @@ export const supabaseService = {
           }
         }
       }
+      menuItems = normalizeMenuItemsOrder(menuItems);
 
       // 2. Products
       let products: Product[] = INITIAL_PRODUCTS;

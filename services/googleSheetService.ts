@@ -1,5 +1,8 @@
 import Papa from 'papaparse';
 import {
+  GolfCourseItem,
+  GolfCoursePriceRow,
+  GolfCourseSpecItem,
   Product,
   ProductHighlightIconKey,
   ProductHighlightItem,
@@ -490,3 +493,248 @@ export const fetchGoogleSheetData = async (sheetId: string = '1uNgl7yiBS1UsLIWUm
     return [];
   }
 };
+
+export const GOLF_SHEET_COLUMNS = [
+  'id',
+  'region',
+  'name',
+  'badge',
+  'specs',
+  'facilities',
+  'price_guide',
+  'images',
+  'overview',
+  'course_tips',
+  'related_tour_ids',
+] as const;
+
+export const getGolfSheetUrl = (): string => {
+  try {
+    return String(import.meta.env?.VITE_GOLF_SHEET_URL || '').trim();
+  } catch {
+    return '';
+  }
+};
+
+const DEFAULT_GOLF_SPEC_LABELS = ['규모', '설계', '거리', '잔디'];
+
+const parseGolfSpecsFromCsv = (raw?: string): GolfCourseSpecItem[] => {
+  const segments = splitPipeOrLines(raw);
+  if (segments.length === 0) return [];
+
+  return segments.map((seg, idx) => {
+    const colonIdx = seg.search(/[:：]/);
+    if (colonIdx > 0) {
+      const label = seg.slice(0, colonIdx).trim();
+      const value = seg.slice(colonIdx + 1).trim();
+      if (label && value) {
+        return { label, value };
+      }
+    }
+    return {
+      label: DEFAULT_GOLF_SPEC_LABELS[idx] || `제원 ${idx + 1}`,
+      value: seg,
+    };
+  });
+};
+
+const parseGolfFacilitiesFromCsv = (raw?: string): string[] => {
+  if (!raw || !raw.trim()) return [];
+  return Array.from(
+    new Set(
+      String(raw)
+        .split(/(?:\r?\n|\||,|·)/)
+        .map((item) => item.trim())
+        .filter(Boolean)
+    )
+  );
+};
+
+const parseGolfPriceGuideFromCsv = (
+  raw?: string
+): { rows: GolfCoursePriceRow[]; preview: string } => {
+  const lines = splitPipeOrLines(raw);
+  if (lines.length === 0) {
+    return { rows: [], preview: '' };
+  }
+
+  const rows: GolfCoursePriceRow[] = lines.map((line) => {
+    const colonIdx = line.search(/[:：]/);
+    if (colonIdx > 0) {
+      const label = line.slice(0, colonIdx).trim();
+      const value = line.slice(colonIdx + 1).trim();
+      if (label && value) {
+        return { label, value };
+      }
+    }
+    return { label: '그린피 안내', value: line };
+  });
+
+  const firstRaw = lines[0];
+  return {
+    rows,
+    preview: firstRaw,
+  };
+};
+
+const parseGolfImagesFromCsv = (raw?: string): string[] => {
+  if (!raw || !raw.trim()) return [];
+  return Array.from(
+    new Set(
+      String(raw)
+        .split(/(?:\r?\n|\||,)/)
+        .map((u) => u.trim())
+        .filter(Boolean)
+    )
+  );
+};
+
+const parseGolfCourseTipsFromCsv = (raw?: string): string[] => {
+  if (!raw || !raw.trim()) return [];
+  return String(raw)
+    .split(/(?:\r?\n|\||→)/)
+    .map((line) => line.replace(/^[•\-*]\s*/, '').trim())
+    .filter(Boolean);
+};
+
+const parseRelatedTourIdsFromCsv = (raw?: string): string[] => {
+  if (!raw || !raw.trim()) return [];
+  return Array.from(
+    new Set(
+      String(raw)
+        .split(/(?:\r?\n|\||,|;|\s+)/)
+        .map((id) => id.trim())
+        .filter(Boolean)
+    )
+  );
+};
+
+const buildGolfOneLineSummary = (overview: string): string => {
+  const plain = overview
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!plain) return '';
+  const firstSentence = plain.split(/(?<=[.!?])\s+|\n/)[0] || plain;
+  return firstSentence.length > 72
+    ? `${firstSentence.slice(0, 68).replace(/\s+\S*$/, '')}…`
+    : firstSentence;
+};
+
+/**
+ * papaparse를 사용해 골프장 구글 시트 CSV(A~K열)를 GolfCourseItem 배열로 변환합니다.
+ * 컬럼 순서(A~K): id, region, name, badge, specs, facilities, price_guide, images, overview, course_tips, related_tour_ids
+ */
+export const parseGolfCoursesFromCsv = (csvText: string): GolfCourseItem[] => {
+  if (!csvText || !csvText.trim()) return [];
+
+  const normalizedCsv = csvText.replace(/^\uFEFF/, '');
+  const parsed = Papa.parse<string[]>(normalizedCsv, {
+    header: false,
+    skipEmptyLines: 'greedy',
+  });
+
+  const rows = (parsed.data || []).filter(
+    (row) => Array.isArray(row) && row.some((cell) => String(cell ?? '').trim().length > 0)
+  );
+  if (rows.length === 0) return [];
+
+  const firstRowNormalized = rows[0].map((c) =>
+    String(c ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s-]+/g, '_')
+  );
+
+  const hasHeaderRow =
+    firstRowNormalized.includes('id') ||
+    firstRowNormalized.includes('name') ||
+    firstRowNormalized.includes('region') ||
+    firstRowNormalized.includes('price_guide') ||
+    firstRowNormalized.includes('구장명');
+
+  const colIndexMap: Record<string, number> = {};
+  if (hasHeaderRow) {
+    firstRowNormalized.forEach((headerName, idx) => {
+      if (headerName && colIndexMap[headerName] === undefined) {
+        colIndexMap[headerName] = idx;
+      }
+    });
+  }
+
+  const dataRows = hasHeaderRow ? rows.slice(1) : rows;
+  const courses: GolfCourseItem[] = [];
+
+  dataRows.forEach((row, rowIdx) => {
+    const getCol = (name: (typeof GOLF_SHEET_COLUMNS)[number], fallbackIdx: number): string => {
+      const idx = colIndexMap[name] !== undefined ? colIndexMap[name] : fallbackIdx;
+      return String(row[idx] ?? '').trim();
+    };
+
+    const rawId = getCol('id', 0);
+    const region = getCol('region', 1) || '호치민';
+    const name = getCol('name', 2);
+    if (!rawId && !name) return;
+    if (rawId.toLowerCase() === 'id' && name.toLowerCase() === 'name') return;
+
+    const id = rawId || `golf-${rowIdx + 1}`;
+    const badge = getCol('badge', 3);
+    const specsRaw = getCol('specs', 4);
+    const facilitiesRaw = getCol('facilities', 5);
+    const priceGuideRaw = getCol('price_guide', 6);
+    const imagesRaw = getCol('images', 7);
+    const overviewRaw = getCol('overview', 8);
+    const courseTipsRaw = getCol('course_tips', 9);
+    const relatedTourIdsRaw = getCol('related_tour_ids', 10);
+
+    const overview = formatDescriptionFromCsv(overviewRaw);
+    const { rows: priceGuideLines, preview: pricePreview } = parseGolfPriceGuideFromCsv(priceGuideRaw);
+
+    courses.push({
+      id,
+      region,
+      name: name || id,
+      badge,
+      specsRaw,
+      specs: parseGolfSpecsFromCsv(specsRaw),
+      facilities: parseGolfFacilitiesFromCsv(facilitiesRaw),
+      priceGuideRaw,
+      priceGuideLines,
+      pricePreview,
+      images: parseGolfImagesFromCsv(imagesRaw),
+      overview,
+      summary: buildGolfOneLineSummary(overview),
+      courseTipsRaw,
+      courseTipLines: parseGolfCourseTipsFromCsv(courseTipsRaw),
+      relatedTourIds: parseRelatedTourIdsFromCsv(relatedTourIdsRaw),
+    });
+  });
+
+  return courses;
+};
+
+export const fetchGolfCoursesFromCsvSheet = async (csvUrl: string): Promise<GolfCourseItem[]> => {
+  const trimmedUrl = (csvUrl || '').trim();
+  if (!trimmedUrl) return [];
+
+  try {
+    const response = await fetch(trimmedUrl, { cache: 'no-store' });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status} while fetching golf courses CSV`);
+    }
+    const text = await response.text();
+    if (/^\s*(?:<!doctype\s+html|<html[\s>])/i.test(text)) {
+      console.warn('Golf sheet URL returned HTML instead of CSV. Check public sharing/export URL.');
+      return [];
+    }
+    return parseGolfCoursesFromCsv(text);
+  } catch (error) {
+    console.error('Error fetching golf courses CSV from Google Sheet:', error);
+    return [];
+  }
+};
+
+
+
+
+

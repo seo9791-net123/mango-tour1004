@@ -28,7 +28,7 @@ import Privacy from './components/Privacy';
 import Terms from './components/Terms';
 import SplashScreen from './components/SplashScreen';
 import VietnamWeatherBadge from './components/VietnamWeatherBadge';
-import { INITIAL_PRODUCTS, INITIAL_VIDEOS, INITIAL_POSTS, HERO_IMAGES, SUB_MENU_ITEMS, INITIAL_PAGE_CONTENTS, INITIAL_POPUP, INITIAL_RECOMMENDED_DISCOUNT_POPUP, INITIAL_NOTICES, INITIAL_CUSTOM_PACKAGES, INITIAL_MASTER_OPTION_POOL } from './constants';
+import { INITIAL_PRODUCTS, INITIAL_VIDEOS, INITIAL_POSTS, HERO_IMAGES, SUB_MENU_ITEMS, normalizeMenuItemsOrder, INITIAL_PAGE_CONTENTS, INITIAL_POPUP, INITIAL_RECOMMENDED_DISCOUNT_POPUP, INITIAL_NOTICES, INITIAL_CUSTOM_PACKAGES, INITIAL_MASTER_OPTION_POOL } from './constants';
 import { User, Product, VideoItem, CommunityPost, Comment as PostComment, PageContent, MenuItem, PopupNotification, RecommendedDiscountPopup, NoticeItem, CustomTripPackage, MasterOptionPool, ChatMessage, QuotationVisibilitySettings } from './types';
 import { supabaseService } from './services/supabaseService';
 import { fetchProductsFromCsvSheet, getProductsSheetUrl, mergeProductsWithSupabaseOverrides } from './services/googleSheetService';
@@ -128,7 +128,7 @@ const App: React.FC = () => {
       const saved = localStorage.getItem('mango_menu_items_db');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) return normalizeMenuItemsOrder(parsed);
       }
     } catch {}
     return SUB_MENU_ITEMS;
@@ -890,7 +890,15 @@ const App: React.FC = () => {
             setHeroImages(data.heroImages);
           }
           if (Array.isArray(data.menuItems) && data.menuItems.length > 0) {
-            setMenuItems(data.menuItems);
+            const normalizedMenu = normalizeMenuItemsOrder(data.menuItems);
+            setMenuItems(normalizedMenu);
+            const changed = normalizedMenu.some((item, idx) => item?.label !== data.menuItems[idx]?.label);
+            if (changed) {
+              try {
+                localStorage.setItem('mango_menu_items_db', JSON.stringify(normalizedMenu));
+              } catch {}
+              supabaseService.saveSettings('menuItems', normalizedMenu).catch(() => {});
+            }
           }
           if (!getProductsSheetUrl() && Array.isArray(data.products) && data.products.length > 0) {
             const finalProducts = data.products.map((p: Product) => normalizeProductFiveStarText(p));
@@ -1861,7 +1869,7 @@ const App: React.FC = () => {
                     }}
                   />
                 ) : selectedCategory === '비지니스' ? (
-                  <BusinessPage content={pageContents['business']} onBack={handleBackOneStep} />
+                  <BusinessPage content={pageContents['business']} products={products} onSelectProduct={openProductDetail} onBack={handleBackOneStep} />
                 ) : selectedCategory === '여행 만들기' ? (
                   <TripPlanner
                     packages={customPackages}
@@ -1877,9 +1885,19 @@ const App: React.FC = () => {
                     onClearPrefill={() => setPlannerPrefillPost(null)}
                   />
                 ) : selectedCategory === '호텔&빌라' ? (
-                  <HotelVillaPage content={pageContents['hotel']} onBack={handleBackOneStep} />
+                  <HotelVillaPage
+                    content={pageContents['hotel']}
+                    products={products}
+                    onSelectProduct={openProductDetail}
+                    onBack={handleBackOneStep}
+                  />
                 ) : selectedCategory === '골프' ? (
-                  <GolfPage content={pageContents['golf']} onBack={handleBackOneStep} />
+                  <GolfPage
+                    content={pageContents['golf']}
+                    products={products}
+                    onSelectProduct={openProductDetail}
+                    onBack={handleBackOneStep}
+                  />
                 ) : selectedCategory === '먹거리' ? (
                   <FoodPage content={pageContents['food']} onBack={handleBackOneStep} />
                 ) : selectedCategory === '베트남 문화' ? (
@@ -1887,7 +1905,7 @@ const App: React.FC = () => {
                 ) : selectedCategory === 'FOR MEN' ? (
                   <ForMenPage content={pageContents['men']} onBack={handleBackOneStep} />
                 ) : selectedCategory === '관광' ? (
-                  <TourPage content={pageContents['tour']} onBack={handleBackOneStep} />
+                  <TourPage content={pageContents['tour']} products={products} onSelectProduct={openProductDetail} onBack={handleBackOneStep} />
                 ) : selectedCategory === '이벤트' ? (
                   <EventPage content={pageContents['event']} onBack={handleBackOneStep} />
                 ) : (

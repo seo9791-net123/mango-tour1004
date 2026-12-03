@@ -1,5 +1,5 @@
 
-import { Product, VideoItem, CommunityPost, PageContent, PopupNotification, RecommendedDiscountPopup, CustomTripPackage, MasterOptionPool, NoticeItem } from './types';
+import { Product, VideoItem, CommunityPost, PageContent, MenuItem, PopupNotification, RecommendedDiscountPopup, CustomTripPackage, MasterOptionPool, NoticeItem } from './types';
 
 export const LOCATIONS = ['호치민', '붕따우', '무이네', '나트랑', '달랏'];
 export const THEMES = ['골프', '관광', '먹거리', '비지니스'];
@@ -338,18 +338,32 @@ export const HERO_IMAGES = [
 
 export const SUB_MENU_ITEMS = [
   { label: '추천 상품', icon: 'https://cdn-icons-png.flaticon.com/512/1042/1042339.png' },
+  { label: '여행 만들기', icon: 'https://cdn-icons-png.flaticon.com/512/854/854878.png' },
   { label: '동영상', icon: 'https://cdn-icons-png.flaticon.com/512/1384/1384060.png' },
   { label: '커뮤니티', icon: 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png' },
   { label: '골프', icon: 'https://cdn-icons-png.flaticon.com/512/2076/2076977.png' },
   { label: '호텔&빌라', icon: 'https://cdn-icons-png.flaticon.com/512/2933/2933921.png' },
   { label: '관광', icon: 'https://cdn-icons-png.flaticon.com/512/826/826070.png' },
   { label: '비지니스', icon: 'https://cdn-icons-png.flaticon.com/512/3281/3281289.png' },
-  { label: '여행 만들기', icon: 'https://cdn-icons-png.flaticon.com/512/854/854878.png' },
   { label: '이벤트', icon: 'https://cdn-icons-png.flaticon.com/512/4213/4213958.png' },
   { label: '베트남 문화', icon: 'https://cdn-icons-png.flaticon.com/512/2276/2276931.png' },
   { label: '먹거리', icon: 'https://cdn-icons-png.flaticon.com/512/3075/3075977.png' },
   { label: 'FOR MEN', icon: 'https://cdn-icons-png.flaticon.com/512/3534/3534033.png' },
 ];
+
+export const normalizeMenuItemsOrder = (items: MenuItem[]): MenuItem[] => {
+  if (!Array.isArray(items) || items.length === 0) return items;
+  const recIdx = items.findIndex((item) => item?.label?.trim() === '추천 상품');
+  const tripIdx = items.findIndex((item) => item?.label?.trim() === '여행 만들기');
+  if (recIdx === -1 || tripIdx === -1 || tripIdx === recIdx + 1) {
+    return items;
+  }
+  const next = [...items];
+  const [tripItem] = next.splice(tripIdx, 1);
+  const targetIdx = tripIdx < recIdx ? recIdx : recIdx + 1;
+  next.splice(targetIdx, 0, tripItem);
+  return next;
+};
 
 export const INITIAL_PAGE_CONTENTS: Record<string, PageContent> = {
   business: {
