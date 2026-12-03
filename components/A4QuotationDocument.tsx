@@ -266,11 +266,11 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
     const vehicleIncluded = hasCostItems ? !!vehicleCost : !!reservationNotice?.vehicle;
 
     const activitySummary = isGolfTrip
-      ? golfCoursesList.length > 0
-        ? `골프 ${golfCoursesList.length}회 라운딩 (${golfCoursesList.join(' · ')})`
-        : golfCost
-          ? golfCost.detail
-          : '골프 일정 (미선택)'
+      ? (!hasCostItems || !!golfCost)
+        ? golfCoursesList.length > 0
+          ? `골프 ${golfCoursesList.length}회 라운딩 (${golfCoursesList.join(' · ')})`
+          : golfCost?.detail || '골프 일정'
+        : '골프 일정 (미선택)'
       : tourItemsList.length > 0
         ? `투어/일정 (${tourItemsList.join(' · ')})`
         : tourCost
@@ -462,6 +462,42 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
         time: stripEndTime(act.time),
       };
     });
+  };
+
+  const isGolfDeselectedInA4 =
+    hasCostItems &&
+    costItems.some((item) => item.category.includes('골프')) &&
+    !selectedCostItems.some((item) => item.category.includes('골프'));
+
+  const getDisplayItineraryDay = (day: ItineraryDay) => {
+    const rawActivities = normalizeActivities(day.activities);
+    if (!isGolfDeselectedInA4) {
+      return { title: day.title, activities: rawActivities };
+    }
+    const isGolfDay =
+      day.title.includes('라운딩') ||
+      day.title.includes('골프') ||
+      day.title.includes('CC') ||
+      rawActivities.some((a) => a.desc.includes('라운딩') || a.desc.includes('골프장'));
+    if (!isGolfDay) {
+      return { title: day.title, activities: rawActivities };
+    }
+    const regionLabel = reservationNotice?.region || location || '현지';
+    return {
+      title: `${regionLabel} 자유 일정 & 휴양 (골프 미선택)`,
+      activities: rawActivities.map((act) => {
+        if (act.desc.includes('골프장으로')) {
+          return { ...act, desc: '숙소 조식 후 여유로운 오전 휴식 (골프 미선택)' };
+        }
+        if (act.desc.includes('18홀 라운딩') || act.desc.includes('체크인/아웃 케어')) {
+          return { ...act, desc: `${regionLabel} 시내 자유 관광 · 로컬 카페 & 쇼핑 (자유 일정)` };
+        }
+        if (act.desc.includes('클럽하우스 중식')) {
+          return { ...act, desc: '자유 중식 및 호텔/리조트 개별 휴양' };
+        }
+        return act;
+      }),
+    };
   };
 
   return (
@@ -924,14 +960,15 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
             {itinerary && itinerary.length > 0 ? (
               itinerary.map((day) => {
                 const dayDate = day.dateStr || getDayDateStr(day.day);
-                const activities = normalizeActivities(day.activities);
+                const displayDay = getDisplayItineraryDay(day);
+                const activities = displayDay.activities;
 
                 return (
                   <div key={day.day} className="page-break-avoid border-b border-gray-100 last:border-b-0 pb-2.5 last:pb-0">
                     {/* Day Title with Golden Vertical Bar */}
                     <div className="flex items-center gap-2 border-l-4 border-[#F5A623] pl-2 sm:pl-2.5 py-0.5 mb-1.5 sm:mb-2">
                       <span className="font-extrabold text-xs sm:text-sm md:text-[14px] text-gray-900 tracking-tight">
-                        {day.day}일차 ({dayDate}) - {day.title}
+                        {day.day}일차 ({dayDate}) - {displayDay.title}
                       </span>
                     </div>
 
@@ -1143,13 +1180,14 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
             {itinerary && itinerary.length > 0 ? (
               itinerary.map((day) => {
                 const dayDate = day.dateStr || getDayDateStr(day.day);
-                const activities = normalizeActivities(day.activities);
+                const displayDay = getDisplayItineraryDay(day);
+                const activities = displayDay.activities;
 
                 return (
                   <div key={day.day} style={{ pageBreakInside: 'avoid' }}>
                     {/* Day Title with Orange Bar */}
                     <div style={{ backgroundColor: '#f9fafb', borderLeft: '4px solid #F5A623', padding: '6px 14px', fontSize: '13px', fontWeight: 800, color: '#111827', marginBottom: '8px' }}>
-                      {day.day}일차 ({dayDate}) - {day.title}
+                      {day.day}일차 ({dayDate}) - {displayDay.title}
                     </div>
 
                     {/* Day Activity Rows */}

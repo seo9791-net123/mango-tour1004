@@ -54,10 +54,10 @@ const IconMenu: React.FC<Props> = ({ items, onItemClick }) => {
                   key={index}
                   type="button"
                   onClick={() => onItemClick && onItemClick(item.label)}
-                  className="group flex flex-col items-center justify-start gap-1.5 sm:gap-2 cursor-pointer transition-transform duration-200 active:scale-95 p-1 rounded-2xl bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-deepgreen/40"
+                  className="group flex flex-col items-center justify-start gap-1 sm:gap-1.5 md:gap-2 cursor-pointer transition-transform duration-200 active:scale-95 p-0.5 md:p-1 rounded-2xl bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-deepgreen/40"
                 >
                   {/* Clean Floating Icon Container */}
-                  <div className="relative w-full aspect-square max-w-[74px] sm:max-w-[78px] md:max-w-[82px] mx-auto rounded-2xl sm:rounded-3xl bg-white flex items-center justify-center overflow-hidden">
+                  <div className="relative w-full aspect-square max-w-[66px] sm:max-w-[70px] md:max-w-[82px] mx-auto rounded-2xl sm:rounded-3xl bg-white flex items-center justify-center overflow-hidden">
                     {/* Icon Image */}
                     <div className="w-full h-full p-1 flex items-center justify-center">
                       <img

@@ -89,8 +89,9 @@ export const TripPlanner: React.FC<Props> = ({
   const [customerNotes, setCustomerNotes] = useState<string>('');
   
   // Dynamic Customer Customization states
-  // 1. Golf Courses customizable per day
+  // 1. Golf Courses customizable per day (empty string '' means golf unselected for that day)
   const [customGolfCourses, setCustomGolfCourses] = useState<string[]>([]);
+  const lastPickedCourseByRoundRef = useRef<Record<number, string>>({});
   const [showGolfModal, setShowGolfModal] = useState<boolean>(false);
   const [golfLocationFilter, setGolfLocationFilter] = useState<string>('전체');
   const [activeRoundIndex, setActiveRoundIndex] = useState<number>(0);
@@ -644,7 +645,7 @@ export const TripPlanner: React.FC<Props> = ({
         description: `[고객 맞춤 선택 라운딩 코스]: ${courses.join(' · ')}`,
         priceUSD: golfTotalUSD,
         isDefaultIncluded: true,
-        isRequired: true,
+        isRequired: false,
         allowCustomSelection: true,
         dayScheduleCourses: courses
       });
@@ -749,7 +750,13 @@ export const TripPlanner: React.FC<Props> = ({
   // Open customizer for a package
   const handleOpenPackage = (pkg: CustomTripPackage) => {
     setActivePackage(pkg);
-    setCustomGolfCourses(pkg.golfCourses ? [...pkg.golfCourses] : []);
+    const initCourses = pkg.golfCourses ? [...pkg.golfCourses] : [];
+    setCustomGolfCourses(initCourses);
+    const nextBackup: Record<number, string> = {};
+    initCourses.forEach((c, idx) => {
+      if (c && c.trim()) nextBackup[idx] = c.trim();
+    });
+    lastPickedCourseByRoundRef.current = nextBackup;
     setCustomOptionSelections({});
     setExpandedOptionId(null);
     setGolfLocationFilter(pkg.location.includes('+') ? '전체' : pkg.location);
@@ -766,9 +773,44 @@ export const TripPlanner: React.FC<Props> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const golfOptionItem = activePackage?.options.find(o => o.category === 'golf');
+  const isGolfOptionIncluded = golfOptionItem ? selectedOptionIds.has(golfOptionItem.id) : true;
+  const hasGolfSchedule = Boolean(
+    (activePackage?.golfCourses?.length || 0) > 0 ||
+      customGolfCourses.length > 0 ||
+      golfOptionItem
+  );
+
+  const getEffectiveRoundCourse = (roundIdx: number): string => {
+    if (golfOptionItem && !selectedOptionIds.has(golfOptionItem.id)) return '';
+    return (customGolfCourses[roundIdx] || '').trim();
+  };
+
+  const restoreGolfCoursesList = (): string[] => {
+    const fallbackList = getRegionalGolfCourses(activePackage?.location || diyLocation).map(g => g.name);
+    const len = Math.max(customGolfCourses.length, activePackage?.golfCourses?.length || 0);
+    return Array.from({ length: len }, (_, idx) => {
+      const existing = (customGolfCourses[idx] || '').trim();
+      if (existing) return existing;
+      return (
+        lastPickedCourseByRoundRef.current[idx] ||
+        activePackage?.golfCourses?.[idx] ||
+        fallbackList[idx % Math.max(1, fallbackList.length)] ||
+        '떤선녓 CC (18홀)'
+      );
+    });
+  };
+
   // Toggle option selection
   const handleToggleOption = (option: PackageOptionItem) => {
     if (option.isRequired) return; // Cannot toggle required item
+    const willInclude = !selectedOptionIds.has(option.id);
+    if (option.category === 'golf' && willInclude) {
+      const hasAnyActiveSlot = customGolfCourses.some(c => Boolean((c || '').trim()));
+      if (!hasAnyActiveSlot) {
+        setCustomGolfCourses(restoreGolfCoursesList());
+      }
+    }
     setSelectedOptionIds(prev => {
       const next = new Set(prev);
       if (next.has(option.id)) {
@@ -780,8 +822,99 @@ export const TripPlanner: React.FC<Props> = ({
     });
   };
 
+  const handleToggleGolfDaySelection = (roundIdx: number) => {
+    const golfOpt = activePackage?.options.find(o => o.category === 'golf');
+    const currentlyIncluded = !golfOpt || selectedOptionIds.has(golfOpt.id);
+    const currentCourse = (customGolfCourses[roundIdx] || '').trim();
+    const isDayActive = currentlyIncluded && Boolean(currentCourse);
+
+    if (isDayActive) {
+      lastPickedCourseByRoundRef.current[roundIdx] = currentCourse;
+      const updated = [...customGolfCourses];
+      updated[roundIdx] = '';
+      setCustomGolfCourses(updated);
+
+      const anyLeft = updated.some(c => Boolean((c || '').trim()));
+      if (!anyLeft && golfOpt) {
+        setSelectedOptionIds(prev => {
+          const next = new Set(prev);
+          next.delete(golfOpt.id);
+          return next;
+        });
+      }
+      showToast(`📅 ${roundIdx + 2}일차 골프 일정이 미선택(자유 일정)으로 변경되었습니다.`);
+    } else {
+      const fallbackCourses = getRegionalGolfCourses(activePackage?.location || diyLocation);
+      const fallbackCourse =
+        fallbackCourses[roundIdx % Math.max(1, fallbackCourses.length)]?.name || '떤선녓 CC (18홀)';
+      const restored =
+        currentCourse ||
+        lastPickedCourseByRoundRef.current[roundIdx] ||
+        activePackage?.golfCourses?.[roundIdx] ||
+        fallbackCourse;
+
+      const updated = !currentlyIncluded
+        ? customGolfCourses.map((c, idx) => {
+            if (c && c.trim()) lastPickedCourseByRoundRef.current[idx] = c.trim();
+            return idx === roundIdx ? restored : '';
+          })
+        : customGolfCourses.map((c, idx) => (idx === roundIdx ? restored : c));
+
+      setCustomGolfCourses(updated);
+      if (golfOpt) {
+        setSelectedOptionIds(prev => new Set(prev).add(golfOpt.id));
+      }
+      showToast(`⛳ ${roundIdx + 2}일차 골프(${restored.split(' ')[0]})가 선택되었습니다.`);
+    }
+  };
+
+  const handleSelectGolfCourseForRound = (roundIdx: number, courseName: string) => {
+    const golfOpt = activePackage?.options.find(o => o.category === 'golf');
+    const currentlyIncluded = !golfOpt || selectedOptionIds.has(golfOpt.id);
+    lastPickedCourseByRoundRef.current[roundIdx] = courseName;
+
+    const updated = !currentlyIncluded
+      ? customGolfCourses.map((c, idx) => {
+          if (c && c.trim()) lastPickedCourseByRoundRef.current[idx] = c.trim();
+          return idx === roundIdx ? courseName : '';
+        })
+      : customGolfCourses.map((c, idx) => (idx === roundIdx ? courseName : c));
+
+    setCustomGolfCourses(updated);
+    if (golfOpt) {
+      setSelectedOptionIds(prev => new Set(prev).add(golfOpt.id));
+    }
+    showToast(`⛳ ${roundIdx + 2}일차 코스가 '${courseName.split(' ')[0]}'으로 선택되었습니다.`);
+  };
+
+  const handleSetGolfDayUnselected = (roundIdx: number) => {
+    const golfOpt = activePackage?.options.find(o => o.category === 'golf');
+    const currentCourse = (customGolfCourses[roundIdx] || '').trim();
+    if (currentCourse) {
+      lastPickedCourseByRoundRef.current[roundIdx] = currentCourse;
+    }
+    const updated = customGolfCourses.map((c, idx) => {
+      if (!isGolfOptionIncluded && c && c.trim()) {
+        lastPickedCourseByRoundRef.current[idx] = c.trim();
+        return '';
+      }
+      return idx === roundIdx ? '' : c;
+    });
+    setCustomGolfCourses(updated);
+    const anyLeft = updated.some(c => Boolean((c || '').trim()));
+    if (!anyLeft && golfOpt) {
+      setSelectedOptionIds(prev => {
+        const next = new Set(prev);
+        next.delete(golfOpt.id);
+        return next;
+      });
+    }
+    showToast(`📅 ${roundIdx + 2}일차 골프 일정이 미선택(자유 일정)으로 변경되었습니다.`);
+  };
+
   // Check if golf courses have been modified from default package courses
   const isGolfCoursesModified = activePackage && (
+    !isGolfOptionIncluded ||
     customGolfCourses.length !== activePackage.golfCourses.length ||
     customGolfCourses.some((c, i) => c !== activePackage.golfCourses[i])
   );
@@ -863,38 +996,34 @@ export const TripPlanner: React.FC<Props> = ({
     };
   };
 
-  // Compute all rounds breakdown with dates & weekday/weekend rates
-  const getDateMatchedGolfBreakdown = () => {
-    const rounds = customGolfCourses.map((cName, idx) => {
-      const dateInfo = getRoundDateInfo(idx);
-      const rates = getCourseMatchedRates(cName);
-      const appliedUSD = dateInfo.isWeekend ? rates.weekendUSD : rates.weekdayUSD;
-      const appliedVND = dateInfo.isWeekend ? rates.weekendVND : rates.weekdayVND;
-      return {
-        roundIndex: idx,
-        dayNumber: idx + 2,
-        courseName: cName,
-        ...dateInfo,
-        ...rates,
-        appliedUSD,
-        appliedVND
-      };
-    });
+  // Compute all active rounds breakdown with dates & weekday/weekend rates
+  const getDateMatchedGolfBreakdown = (includeWhenUnchecked = false) => {
+    const golfEnabled = includeWhenUnchecked || isGolfOptionIncluded;
+    const rounds = customGolfCourses
+      .map((cName, idx) => {
+        const trimmed = (cName || '').trim();
+        if (!golfEnabled || !trimmed) return null;
+        const dateInfo = getRoundDateInfo(idx);
+        const rates = getCourseMatchedRates(trimmed);
+        const appliedUSD = dateInfo.isWeekend ? rates.weekendUSD : rates.weekdayUSD;
+        const appliedVND = dateInfo.isWeekend ? rates.weekendVND : rates.weekdayVND;
+        return {
+          roundIndex: idx,
+          dayNumber: idx + 2,
+          courseName: trimmed,
+          ...dateInfo,
+          ...rates,
+          appliedUSD,
+          appliedVND
+        };
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null);
 
     const totalGolfUSD = rounds.reduce((sum, r) => sum + r.appliedUSD, 0);
     const weekendCount = rounds.filter(r => r.isWeekend).length;
     const weekdayCount = rounds.length - weekendCount;
 
     return { rounds, totalGolfUSD, weekendCount, weekdayCount };
-  };
-
-  // Calculate price delta for selected golf courses
-  const getGolfDeltaTotal = () => {
-    const { totalGolfUSD } = getDateMatchedGolfBreakdown();
-    const defaultRoundsCount = activePackage?.golfCourses?.length || customGolfCourses.length;
-    // Standard baseline price in package for weekday rounds (~$110/round average)
-    const baseIncludedRate = defaultRoundsCount * 110;
-    return totalGolfUSD - baseIncludedRate;
   };
 
   // Retrieve choices for the active custom option modal
@@ -1002,7 +1131,7 @@ export const TripPlanner: React.FC<Props> = ({
       return Math.max(0, (opt.priceUSD || 0) + customOptionSelections[opt.id].priceDelta);
     }
     if (opt.category === 'golf' && (opt.name.includes('그린피') || opt.name.includes('코스'))) {
-      const { totalGolfUSD } = getDateMatchedGolfBreakdown();
+      const { totalGolfUSD } = getDateMatchedGolfBreakdown(!selectedOptionIds.has(opt.id));
       return Math.max(0, totalGolfUSD);
     }
     return Math.max(0, opt.priceUSD || 0);
@@ -1014,10 +1143,16 @@ export const TripPlanner: React.FC<Props> = ({
       return customOptionSelections[opt.id].name;
     }
     if (opt.category === 'golf' && (opt.name.includes('그린피') || opt.name.includes('코스'))) {
-      const { weekendCount, weekdayCount } = getDateMatchedGolfBreakdown();
-      const shortNames = customGolfCourses.map(c => c.split(' ')[0]);
+      const { rounds, weekendCount, weekdayCount } = getDateMatchedGolfBreakdown(!selectedOptionIds.has(opt.id));
+      if (rounds.length === 0) {
+        return '골프 라운딩 미선택 (자유·휴양 일정)';
+      }
+      const hasAnySkipped = rounds.length < customGolfCourses.length;
+      const shortNames = rounds.map(r =>
+        hasAnySkipped ? `${r.dayNumber}일차 ${r.courseName.split(' ')[0]}` : r.courseName.split(' ')[0]
+      );
       const weekendLabel = weekendCount > 0 ? ` [주말 ${weekendCount}회·주중 ${weekdayCount}회]` : ' [전일정 주중]';
-      return `${shortNames.length}대 명문 코스 그린피${weekendLabel} (${shortNames.join(' + ')})`;
+      return `${rounds.length}대 명문 코스 그린피${weekendLabel} (${shortNames.join(' + ')})`;
     }
     return opt.name;
   };
@@ -1032,9 +1167,17 @@ export const TripPlanner: React.FC<Props> = ({
 
     if (isGolfOpt) {
       if (customGolfCourses.length > 0 && (opt.name.includes('그린피') || opt.name.includes('코스') || opt.id.includes('golf'))) {
+        const { rounds } = getDateMatchedGolfBreakdown(!selectedOptionIds.has(opt.id));
+        if (rounds.length === 0) {
+          return {
+            title: '골프 일정 미선택',
+            subtitle: '자유·휴양 일정 진행',
+          };
+        }
+        const hasAnySkipped = rounds.length < customGolfCourses.length;
         return {
-          title: customGolfCourses.map(c => c.split(' ')[0]).join(' + '),
-          subtitle: `${customGolfCourses.length}회 18홀 라운딩`,
+          title: rounds.map(r => hasAnySkipped ? `${r.dayNumber}일차 ${r.courseName.split(' ')[0]}` : r.courseName.split(' ')[0]).join(' + '),
+          subtitle: `${rounds.length}회 18홀 라운딩 (${customGolfCourses.length - rounds.length > 0 ? `${customGolfCourses.length - rounds.length}일 미선택` : '전일정 선택'})`,
         };
       }
       const simplifiedGolf = fullDisplayName
@@ -1254,13 +1397,22 @@ export const TripPlanner: React.FC<Props> = ({
     if (!activePackage) return '';
     const included = activePackage.options.filter(o => selectedOptionIds.has(o.id));
     const excluded = activePackage.options.filter(o => !selectedOptionIds.has(o.id));
+    const { rounds: activeRounds } = getDateMatchedGolfBreakdown(false);
+    const deselectedDays = customGolfCourses
+      .map((_, idx) => (!getEffectiveRoundCourse(idx) ? `${idx + 2}일차` : null))
+      .filter((v): v is string => v !== null);
 
     const maskNonGolf = (txt?: string) => (showDetailedCosts ? (txt || '') : sanitizeNonGolfPriceText(txt));
-    let text = `[MANGO TOUR - ${activePackage.duration || '맞춤 일정'} 맞춤 ${customGolfCourses.length > 0 ? '골프' : ''} 여행 견적 문의]\n`;
+    let text = `[MANGO TOUR - ${activePackage.duration || '맞춤 일정'} 맞춤 ${activeRounds.length > 0 ? '골프' : ''} 여행 견적 문의]\n`;
     text += `━━━━━━━━━━━━━━━━━━━━━\n`;
     text += `📌 상품명: ${activePackage.title}\n`;
-    if (customGolfCourses.length > 0) {
-      text += `⛳ 선택 골프장 (${customGolfCourses.length}회 라운딩): ${customGolfCourses.join(' · ')}\n`;
+    if (activeRounds.length > 0) {
+      text += `⛳ 선택 골프장 (${activeRounds.length}회 라운딩): ${activeRounds.map(r => `${r.dayNumber}일차 ${r.courseName}`).join(' · ')}\n`;
+      if (deselectedDays.length > 0) {
+        text += `🌴 골프 미선택 일정 (자유 일정): ${deselectedDays.join(', ')}\n`;
+      }
+    } else if (hasGolfSchedule) {
+      text += `⛳ 골프 일정: 전체 일정 미선택 (자유·휴양 일정)\n`;
     } else {
       const tourOpt = activePackage.options.find(o => o.id === 'diy-opt-tour' || (o.category === 'activity' && !o.name.includes('마사지') && !o.name.includes('스파')));
       text += `🧳 선택 여행/투어: ${tourOpt ? maskNonGolf(getOptionDisplayName(tourOpt)) : `${activePackage.location} ${activePackage.duration} 맞춤 여행`}\n`;
@@ -1319,7 +1471,12 @@ export const TripPlanner: React.FC<Props> = ({
 
     if (opt.category === 'golf') {
       if (customGolfCourses.length > 0 && (opt.name.includes('그린피') || opt.name.includes('코스') || opt.id.includes('golf'))) {
-        return customGolfCourses.map(c => c.split(' ')[0]).join(' + ');
+        const { rounds } = getDateMatchedGolfBreakdown(!selectedOptionIds.has(opt.id));
+        if (rounds.length === 0) return '골프 일정 미선택';
+        const hasSkipped = rounds.length < customGolfCourses.length;
+        return rounds
+          .map(r => (hasSkipped ? `${r.dayNumber}일차 ${r.courseName.split(' ')[0]}` : r.courseName.split(' ')[0]))
+          .join(' + ');
       }
       return rawName
         .replace(/^\d+대\s*명문\s*코스\s*그린피\s*/g, '')
@@ -1412,9 +1569,10 @@ export const TripPlanner: React.FC<Props> = ({
         qty = `${personCount}실 (${activePackage.duration || '4박'})`;
         detail = `${conciseLabel} (1인 1실 · 조식 포함)`;
       } else if (opt.category === 'golf') {
+        const { rounds } = getDateMatchedGolfBreakdown(false);
         catName = '골프 라운딩 (18홀)';
-        qty = `${customGolfCourses.length}회 × ${personCount}인`;
-        detail = `${conciseLabel} (카트·캐디피 포함)`;
+        qty = `${rounds.length}회 × ${personCount}인`;
+        detail = rounds.length > 0 ? `${conciseLabel} (카트·캐디피 포함)` : '골프 일정 미선택';
       } else if (opt.category === 'vehicle') {
         catName = '전용 차량 & 기사';
         qty = `1대 (전일정 ${travelDays}일)`;
@@ -1467,33 +1625,94 @@ export const TripPlanner: React.FC<Props> = ({
     return items;
   };
 
+  // Shared resolver for itinerary day title & activities reflecting per-day golf selection/deselection
+  const getEffectiveItineraryDay = (item: { day: number; title: string; activities: string[] }) => {
+    const totalDaysCount = activePackage?.itinerary?.length || pkgTravelDays;
+    const roundIdx = item.day >= 2 ? item.day - 2 : -1;
+    const isGolfEligibleDay =
+      hasGolfSchedule &&
+      roundIdx >= 0 &&
+      roundIdx < customGolfCourses.length &&
+      (item.day <= totalDaysCount - 1 || item.title.includes('CC') || item.title.includes('골프') || item.title.includes('라운딩'));
+
+    if (!isGolfEligibleDay) {
+      return {
+        isGolfEligibleDay: false,
+        roundIdx,
+        isGolfSelectedForDay: false,
+        courseName: '',
+        dayTitle: item.title,
+        activities: item.activities,
+      };
+    }
+
+    const effectiveCourse = getEffectiveRoundCourse(roundIdx);
+    const locLabel = activePackage?.location || diyLocation;
+
+    if (effectiveCourse) {
+      const dayTitle = `Day ${item.day}: ${effectiveCourse} 18홀 라운딩`;
+      const activities = item.activities.map((act) => {
+        if (act.includes('CC') && (act.includes('라운딩') || act.includes('이동'))) {
+          return act.replace(/[가-힣a-zA-Z0-9\s\(\)]+CC(?:\s*\([^)]*\))?/g, `${effectiveCourse.split(' ')[0]} CC`);
+        }
+        return act;
+      });
+      return {
+        isGolfEligibleDay: true,
+        roundIdx,
+        isGolfSelectedForDay: true,
+        courseName: effectiveCourse,
+        dayTitle,
+        activities,
+      };
+    }
+
+    const hotelOpt = activePackage?.options.find(o => o.category === 'hotel');
+    const hasHotel = hotelOpt ? selectedOptionIds.has(hotelOpt.id) : diyIncludeHotel;
+    const extraActs = item.activities.filter(
+      act =>
+        !act.includes('골프장으로') &&
+        !act.includes('18홀 라운딩') &&
+        !act.includes('클럽하우스 중식') &&
+        !act.includes('골프 체크인') &&
+        !act.includes('조식 후') &&
+        !act.includes('조식 뷔페')
+    );
+
+    const activities = [
+      `${hasHotel ? '숙소 조식 뷔페 후' : '조식 후'} 여유로운 오전 휴식 (골프 미선택)`,
+      `${locLabel} 자유 관광 · 로컬 카페 및 시내 탐방 (자유 일정)`,
+      '자유 중식 및 호텔/리조트 개별 휴양',
+      ...(extraActs.length > 0 ? extraActs : ['자유 석식 및 휴식'])
+    ];
+
+    return {
+      isGolfEligibleDay: true,
+      roundIdx,
+      isGolfSelectedForDay: false,
+      courseName: '',
+      dayTitle: `Day ${item.day}: ${locLabel} 자유 일정 & 휴양 (골프 미선택)`,
+      activities,
+    };
+  };
+
   // Helper to construct A4 itinerary days
   const getA4ItineraryDays = (): ItineraryDay[] => {
     if (!activePackage || !activePackage.itinerary) return [];
     return activePackage.itinerary.map((item) => {
-      let dayTitle = item.title;
-      const roundIdx = item.day >= 2 ? item.day - 2 : 0;
-      if (customGolfCourses[roundIdx] && (item.title.includes('CC') || item.title.includes('골프') || item.title.includes('라운딩'))) {
-        dayTitle = `Day ${item.day}: ${customGolfCourses[roundIdx]} 18홀 명문 라운딩`;
-      }
-
-      const activities = item.activities.map((act, actIdx) => {
-        let actText = act;
-        if (customGolfCourses[roundIdx] && act.includes('CC') && (act.includes('라운딩') || act.includes('이동'))) {
-          actText = act.replace(/[가-힣a-zA-Z0-9\s]+CC/g, customGolfCourses[roundIdx].split(' ')[0] + ' CC');
-        }
-
+      const resolved = getEffectiveItineraryDay(item);
+      const activities = resolved.activities.map((act, actIdx) => {
         const times = ['08:00', '10:30', '13:00', '17:30', '19:30', '21:00'];
         const time = times[actIdx % times.length];
         return {
           time,
-          desc: actText
+          desc: act
         };
       });
 
       return {
         day: item.day,
-        title: dayTitle,
+        title: resolved.dayTitle,
         activities
       };
     });
@@ -1502,7 +1721,8 @@ export const TripPlanner: React.FC<Props> = ({
   // Build dynamic reservationNotice synced with active DIY / custom package selections
   const getReservationNoticeData = (): ReservationNoticeData | undefined => {
     if (!activePackage) return undefined;
-    const isGolfTrip = customGolfCourses.length > 0;
+    const { rounds: activeRounds } = getDateMatchedGolfBreakdown(false);
+    const isGolfTrip = activeRounds.length > 0;
     const hotelOpt = activePackage.options.find(o => o.category === 'hotel');
     const vehicleOpt = activePackage.options.find(o => o.category === 'vehicle');
     const tourOpt = activePackage.options.find(
@@ -1526,7 +1746,14 @@ export const TripPlanner: React.FC<Props> = ({
 
     const excludedItems = activePackage.options
       .filter(o => !selectedOptionIds.has(o.id))
-      .map(o => getConciseOptionLabel(o));
+      .map(o => (o.category === 'golf' ? '골프 라운딩 (일정 미선택)' : getConciseOptionLabel(o)));
+
+    const deselectedGolfDays = customGolfCourses
+      .map((_, idx) => (!getEffectiveRoundCourse(idx) ? `${idx + 2}일차` : null))
+      .filter((v): v is string => v !== null);
+    if (isGolfTrip && deselectedGolfDays.length > 0) {
+      excludedItems.push(`${deselectedGolfDays.join(', ')} 골프 미선택 (자유 일정)`);
+    }
 
     return {
       sourceType: activePackage.id.startsWith('diy-pkg-') ? 'diy' : 'product',
@@ -1534,7 +1761,13 @@ export const TripPlanner: React.FC<Props> = ({
       tripType: isGolfTrip ? 'golf' : 'tour',
       region: activePackage.location,
       duration: activePackage.duration,
-      golfCourses: isGolfTrip ? customGolfCourses.map(c => c.split(' ')[0]) : [],
+      golfCourses: isGolfTrip
+        ? activeRounds.map(r =>
+            deselectedGolfDays.length > 0
+              ? `${r.dayNumber}일차 ${r.courseName.split(' ')[0]}`
+              : r.courseName.split(' ')[0]
+          )
+        : [],
       tourItems: !isGolfTrip
         ? [
             tourOpt && selectedOptionIds.has(tourOpt.id)
@@ -1643,10 +1876,13 @@ export const TripPlanner: React.FC<Props> = ({
       const tourDuration =
         activePackage?.duration || reservationNotice?.duration || `${diyNights}박 ${diyDays}일`;
 
+      const { rounds: activeInquiryRounds } = getDateMatchedGolfBreakdown(false);
       const golfListText =
-        customGolfCourses.length > 0
-          ? customGolfCourses.map((c, idx) => `${idx + 1}R: ${c}`).join(' / ')
-          : reservationNotice?.tourItems?.join(', ') || '자유·맞춤 여행 일정';
+        activeInquiryRounds.length > 0
+          ? activeInquiryRounds.map(r => `${r.dayNumber}일차: ${r.courseName}`).join(' / ')
+          : hasGolfSchedule
+            ? '골프 일정 전체 미선택 (자유·휴양 일정)'
+            : reservationNotice?.tourItems?.join(', ') || '자유·맞춤 여행 일정';
 
       const accommodationOpt = activePackage?.options.find(o => o.category === 'hotel');
       const accommodationText =
@@ -1708,7 +1944,7 @@ export const TripPlanner: React.FC<Props> = ({
         '[2. 정식 A4 견적서 요약 내역]',
         `• 투어명: ${tourName}`,
         `• 여행 지역 / 일정: ${tourLocation} / ${tourDuration} (총 ${pkgTravelDays}일 일정)`,
-        `• ${customGolfCourses.length > 0 ? '라운딩 골프장' : '여행/투어 구성'}: ${golfListText}`,
+        `• ${hasGolfSchedule ? '라운딩 골프장' : '여행/투어 구성'}: ${golfListText}`,
         `• 숙박: ${accommodationText}`,
         `• 차량: ${vehicleText}`,
         `• 가이드: ${guideText}`,
@@ -1770,7 +2006,7 @@ export const TripPlanner: React.FC<Props> = ({
           상품명: tourName,
           지역: tourLocation,
           기간: tourDuration,
-          맞춤선택_골프장: customGolfCourses.join(' · '),
+          맞춤선택_골프장: golfListText,
           맞춤선택_숙박: accommodationText,
           출발희망일: departureDate || '미정',
           여행인원: `${personCount}명`,
@@ -2620,43 +2856,84 @@ export const TripPlanner: React.FC<Props> = ({
                   </div>
 
                   {/* Golf Course or Tour Summary Chips */}
-                  {customGolfCourses.length > 0 ? (
-                    <div className="mt-2.5 pt-3 border-t border-black/[0.06]">
-                      <div className="text-xs md:text-sm font-bold text-gray-900 mb-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="whitespace-nowrap">⛳ 라운딩 코스 안내</span>
-                          <span className="text-[11px] md:text-xs font-normal text-[#8E8E93] whitespace-nowrap">({customGolfCourses.length}개소)</span>
-                          {isGolfCoursesModified && (
-                            <span className="px-2 py-0.5 bg-[#ECFDF5] text-[#0A7E54] rounded-full text-[11px] md:text-xs font-semibold whitespace-nowrap">
-                              맞춤 설정됨
+                  {hasGolfSchedule && customGolfCourses.length > 0 ? (() => {
+                    const activeCount = customGolfCourses.filter((_, idx) => Boolean(getEffectiveRoundCourse(idx))).length;
+                    return (
+                      <div className="mt-2.5 pt-3 border-t border-black/[0.06]">
+                        <div className="text-xs md:text-sm font-bold text-gray-900 mb-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="whitespace-nowrap">⛳ 일정별 골프 선택 안내</span>
+                            <span className="text-[11px] md:text-xs font-semibold text-[#0A7E54] bg-[#ECFDF5] px-2 py-0.5 rounded-full whitespace-nowrap tabular-nums">
+                              선택 {activeCount}/{customGolfCourses.length}일
                             </span>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setShowGolfModal(true)}
-                          className="self-start sm:self-auto px-3.5 py-1.5 bg-[#0A7E54] hover:bg-[#086945] text-white text-[11px] sm:text-xs md:text-sm font-semibold rounded-xl transition-all duration-200 flex items-center gap-1.5 active:scale-95 cursor-pointer whitespace-nowrap"
-                        >
-                          <span>일정별 골프장 변경</span>
-                        </button>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5 sm:gap-2">
-                        {customGolfCourses.map((c, i) => (
-                          <span 
-                            key={i} 
+                            {isGolfCoursesModified && (
+                              <span className="px-2 py-0.5 bg-[#ECFDF5] text-[#0A7E54] rounded-full text-[11px] md:text-xs font-semibold whitespace-nowrap">
+                                맞춤 설정됨
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
                             onClick={() => setShowGolfModal(true)}
-                            className="px-3 py-1.5 bg-[#ECFDF5] hover:bg-emerald-100/80 text-[#0A7E54] rounded-xl text-[11px] sm:text-xs md:text-sm font-semibold flex items-center gap-1.5 cursor-pointer transition-all duration-200 active:scale-95"
-                            title="클릭하여 골프장 변경"
+                            className="self-start sm:self-auto px-3.5 py-1.5 bg-[#0A7E54] hover:bg-[#086945] text-white text-[11px] sm:text-xs md:text-sm font-semibold rounded-xl transition-all duration-200 flex items-center gap-1.5 active:scale-95 cursor-pointer whitespace-nowrap"
                           >
-                            <span className="w-4 h-4 rounded-full bg-[#0A7E54] text-white text-[10px] flex items-center justify-center font-bold">
-                              {i + 1}
-                            </span>
-                            <span>{c}</span>
-                          </span>
-                        ))}
+                            <span>일정별 골프장 변경</span>
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 sm:gap-2">
+                          {customGolfCourses.map((_, i) => {
+                            const effectiveCourse = getEffectiveRoundCourse(i);
+                            const isDaySelected = Boolean(effectiveCourse);
+                            return (
+                              <div
+                                key={i}
+                                className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl text-[11px] sm:text-xs md:text-sm font-semibold transition-all duration-200 border ${
+                                  isDaySelected
+                                    ? 'bg-[#ECFDF5] border-[#0A7E54]/20 text-[#0A7E54]'
+                                    : 'bg-[#F2F2F7] border-black/[0.06] text-[#8E8E93]'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveRoundIndex(i);
+                                    setShowGolfModal(true);
+                                  }}
+                                  className="inline-flex items-center gap-1.5 cursor-pointer hover:opacity-80 text-left"
+                                  title="클릭하여 골프장 선택/변경"
+                                >
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                                      isDaySelected
+                                        ? 'bg-[#0A7E54] text-white'
+                                        : 'bg-gray-300 text-gray-700'
+                                    }`}
+                                  >
+                                    {i + 2}일차
+                                  </span>
+                                  <span className={isDaySelected ? 'text-gray-900 font-bold' : 'line-through'}>
+                                    {isDaySelected ? effectiveCourse : '골프 미선택 (자유 일정)'}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleGolfDaySelection(i)}
+                                  aria-pressed={isDaySelected}
+                                  className={`px-2 py-0.5 rounded-lg text-[10px] sm:text-[11px] font-bold transition cursor-pointer active:scale-95 whitespace-nowrap ${
+                                    isDaySelected
+                                      ? 'bg-white text-[#0A7E54] hover:bg-emerald-100 shadow-2xs'
+                                      : 'bg-white text-gray-700 hover:bg-[#ECFDF5] hover:text-[#0A7E54] shadow-2xs'
+                                  }`}
+                                >
+                                  {isDaySelected ? '선택됨' : '미선택'}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  ) : (
+                    );
+                  })() : (
                     <div className="mt-2.5 pt-3 border-t border-black/[0.06]">
                       <div className="text-xs md:text-sm font-bold text-gray-900 mb-1.5 flex items-center gap-1.5">
                         <span>🧳 선택 여행 구성</span>
@@ -2724,6 +3001,9 @@ export const TripPlanner: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => {
+                            if (hasGolfSchedule && customGolfCourses.every(c => !c.trim())) {
+                              setCustomGolfCourses(restoreGolfCoursesList());
+                            }
                             const allIds = new Set(activePackage.options.map(o => o.id));
                             setSelectedOptionIds(allIds);
                           }}
@@ -3017,53 +3297,97 @@ export const TripPlanner: React.FC<Props> = ({
                   <div className="space-y-4 pt-1 px-1 sm:px-0">
                     <div className="flex justify-between items-center gap-2">
                       <div>
-                        <h3 className="font-bold text-base md:text-xl text-gray-900 tracking-tight">4박 5일 정규 일정표</h3>
-                        <p className="text-xs md:text-sm text-[#8E8E93] mt-0.5">선택하신 골프장과 숙박 형태가 반영됩니다.</p>
+                        <h3 className="font-bold text-base md:text-xl text-gray-900 tracking-tight">
+                          {activePackage.duration || '4박 5일'} 정규 일정표
+                        </h3>
+                        <p className="text-xs md:text-sm text-[#8E8E93] mt-0.5">
+                          일정별로 골프 선택 / 미선택을 바로 적용할 수 있으며 견적 금액에 즉시 반영됩니다.
+                        </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setShowGolfModal(true)}
-                        className="px-3.5 py-2 bg-[#0A7E54] text-white text-xs md:text-sm font-semibold rounded-xl hover:bg-[#086945] transition-all duration-200 active:scale-95 cursor-pointer shrink-0"
-                      >
-                        골프장 변경
-                      </button>
+                      {hasGolfSchedule && (
+                        <button
+                          type="button"
+                          onClick={() => setShowGolfModal(true)}
+                          className="px-3.5 py-2 bg-[#0A7E54] text-white text-xs md:text-sm font-semibold rounded-xl hover:bg-[#086945] transition-all duration-200 active:scale-95 cursor-pointer shrink-0"
+                        >
+                          골프장 변경
+                        </button>
+                      )}
                     </div>
 
                     <div className="space-y-3">
                       {activePackage.itinerary?.map((item) => {
-                        let dayTitle = item.title;
-                        const roundIdx = item.day >= 2 ? item.day - 2 : 0;
-                        if (customGolfCourses[roundIdx] && (item.title.includes('CC') || item.title.includes('골프') || item.title.includes('라운딩'))) {
-                          dayTitle = `Day ${item.day}: ${customGolfCourses[roundIdx]} 18홀 라운딩`;
-                        }
-
+                        const resolved = getEffectiveItineraryDay(item);
                         return (
                           <div key={item.day} className="flex gap-3 md:gap-4 items-start">
-                            <div className="w-9 h-9 md:w-10 md:h-10 rounded-full bg-[#0A7E54] text-white font-bold text-xs md:text-sm flex items-center justify-center flex-shrink-0">
+                            <div
+                              className={`w-9 h-9 md:w-10 md:h-10 rounded-full font-bold text-xs md:text-sm flex items-center justify-center flex-shrink-0 ${
+                                resolved.isGolfEligibleDay && !resolved.isGolfSelectedForDay
+                                  ? 'bg-gray-300 text-gray-700'
+                                  : 'bg-[#0A7E54] text-white'
+                              }`}
+                            >
                               D{item.day}
                             </div>
-                            <div className="bg-[#F2F2F7] rounded-2xl p-3.5 md:p-4 flex-grow">
-                              <h4 className="text-xs sm:text-sm md:text-base font-bold text-gray-900 mb-1.5 flex items-center justify-between gap-2">
-                                <span>{dayTitle}</span>
-                                {item.day >= 2 && customGolfCourses[roundIdx] && (
-                                  <span className="text-[11px] md:text-xs bg-[#ECFDF5] text-[#0A7E54] px-2.5 py-0.5 rounded-full font-semibold shrink-0">
-                                    {customGolfCourses[roundIdx]}
-                                  </span>
+                            <div className="bg-[#F2F2F7] rounded-2xl p-3.5 md:p-4 flex-grow min-w-0">
+                              <h4 className="text-xs sm:text-sm md:text-base font-bold text-gray-900 mb-2 flex flex-wrap items-center justify-between gap-2">
+                                <span className="break-keep">{resolved.dayTitle}</span>
+                                {resolved.isGolfEligibleDay && (
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <div className="inline-flex items-center bg-white rounded-xl p-0.5 border border-black/[0.06] shadow-2xs">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (!resolved.isGolfSelectedForDay) {
+                                            handleToggleGolfDaySelection(resolved.roundIdx);
+                                          }
+                                        }}
+                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                                          resolved.isGolfSelectedForDay
+                                            ? 'bg-[#0A7E54] text-white shadow-2xs'
+                                            : 'text-[#8E8E93] hover:text-gray-900'
+                                        }`}
+                                      >
+                                        골프 선택
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (resolved.isGolfSelectedForDay) {
+                                            handleToggleGolfDaySelection(resolved.roundIdx);
+                                          }
+                                        }}
+                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                                          !resolved.isGolfSelectedForDay
+                                            ? 'bg-gray-700 text-white shadow-2xs'
+                                            : 'text-[#8E8E93] hover:text-gray-900'
+                                        }`}
+                                      >
+                                        미선택
+                                      </button>
+                                    </div>
+                                    {resolved.isGolfSelectedForDay && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setActiveRoundIndex(resolved.roundIdx);
+                                          setShowGolfModal(true);
+                                        }}
+                                        className="px-2.5 py-1 bg-[#ECFDF5] hover:bg-emerald-100 text-[#0A7E54] rounded-xl text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
+                                      >
+                                        코스 변경
+                                      </button>
+                                    )}
+                                  </div>
                                 )}
                               </h4>
                               <ul className="space-y-1">
-                                {item.activities.map((act, aIdx) => {
-                                  let actText = act;
-                                  if (customGolfCourses[roundIdx] && act.includes('CC') && (act.includes('라운딩') || act.includes('이동'))) {
-                                    actText = act.replace(/[가-힣a-zA-Z0-9\s]+CC/g, customGolfCourses[roundIdx].split(' ')[0] + ' CC');
-                                  }
-                                  return (
-                                    <li key={aIdx} className="text-xs md:text-sm text-[#3A3A3C] flex items-start gap-1.5 leading-relaxed">
-                                      <span className="text-[#0A7E54] mt-0.5">•</span>
-                                      <span>{actText}</span>
-                                    </li>
-                                  );
-                                })}
+                                {resolved.activities.map((actText, aIdx) => (
+                                  <li key={aIdx} className="text-xs md:text-sm text-[#3A3A3C] flex items-start gap-1.5 leading-relaxed">
+                                    <span className="text-[#0A7E54] mt-0.5">•</span>
+                                    <span>{actText}</span>
+                                  </li>
+                                ))}
                               </ul>
                             </div>
                           </div>
@@ -3088,23 +3412,39 @@ export const TripPlanner: React.FC<Props> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 my-2.5 py-2.5 border-b border-white/15 text-[11px] md:text-xs">
                       <div className="bg-white/10 p-2.5 sm:p-3 rounded-xl">
-                        {customGolfCourses.length > 0 ? (
-                          <>
-                            <span className="text-emerald-100 font-semibold block mb-0.5">선택 골프장 ({customGolfCourses.length}회)</span>
-                            <span className="text-white font-semibold line-clamp-1">{customGolfCourses.join(' · ')}</span>
-                          </>
-                        ) : (
-                          <>
-                            <span className="text-emerald-100 font-semibold block mb-0.5">선택 여행 일정</span>
-                            <span className="text-white font-semibold line-clamp-1">
-                              {(() => {
-                                const tourOpt = activePackage.options.find(o => o.id === 'diy-opt-tour' || (o.category === 'activity' && !o.name.includes('마사지') && !o.name.includes('스파')));
-                                const rawTour = tourOpt ? getOptionDisplayName(tourOpt).replace(/^선택 여행 일정:\s*/, '') : `${activePackage.location} ${activePackage.duration} 맞춤 여행`;
-                                return showDetailedCosts ? rawTour : sanitizeNonGolfPriceText(rawTour);
-                              })()}
-                            </span>
-                          </>
-                        )}
+                        {(() => {
+                          const { rounds } = getDateMatchedGolfBreakdown(false);
+                          if (rounds.length > 0) {
+                            return (
+                              <>
+                                <span className="text-emerald-100 font-semibold block mb-0.5">선택 골프장 ({rounds.length}회)</span>
+                                <span className="text-white font-semibold line-clamp-1">
+                                  {rounds.map(r => `${r.dayNumber}일차 ${r.courseName.split(' ')[0]}`).join(' · ')}
+                                </span>
+                              </>
+                            );
+                          }
+                          if (hasGolfSchedule) {
+                            return (
+                              <>
+                                <span className="text-emerald-100 font-semibold block mb-0.5">골프 일정</span>
+                                <span className="text-white font-semibold line-clamp-1">전체 미선택 (자유·휴양 일정)</span>
+                              </>
+                            );
+                          }
+                          return (
+                            <>
+                              <span className="text-emerald-100 font-semibold block mb-0.5">선택 여행 일정</span>
+                              <span className="text-white font-semibold line-clamp-1">
+                                {(() => {
+                                  const tourOpt = activePackage.options.find(o => o.id === 'diy-opt-tour' || (o.category === 'activity' && !o.name.includes('마사지') && !o.name.includes('스파')));
+                                  const rawTour = tourOpt ? getOptionDisplayName(tourOpt).replace(/^선택 여행 일정:\s*/, '') : `${activePackage.location} ${activePackage.duration} 맞춤 여행`;
+                                  return showDetailedCosts ? rawTour : sanitizeNonGolfPriceText(rawTour);
+                                })()}
+                              </span>
+                            </>
+                          );
+                        })()}
                       </div>
                       <div className="bg-white/10 p-2.5 sm:p-3 rounded-xl">
                         <span className="text-emerald-100 font-semibold block mb-0.5">선택 숙박 형태</span>
@@ -3281,36 +3621,49 @@ export const TripPlanner: React.FC<Props> = ({
                       </div>
                     </div>
                     <div className="text-[11px] md:text-xs text-[#3A3A3C] space-y-2">
-                      {customGolfCourses.length > 0 ? (
-                        <div className="flex items-start gap-1.5">
-                          <span className="font-semibold text-gray-900 shrink-0 mt-0.5">골프</span>
-                          <div className="flex-1 flex flex-wrap gap-1.5">
-                            {(() => {
-                              const { rounds } = getDateMatchedGolfBreakdown();
-                              return rounds.map((r, i) => (
-                                <span
-                                  key={i}
-                                  className="text-[11px] px-2 py-0.5 rounded-lg bg-white text-[#3A3A3C] font-semibold flex items-center gap-1"
-                                >
-                                  <span>{r.dateStr}</span>
-                                  <span className="font-bold text-gray-900">{r.courseName.split(' ')[0]}</span>
-                                </span>
-                              ));
-                            })()}
+                      {(() => {
+                        const { rounds } = getDateMatchedGolfBreakdown(false);
+                        if (rounds.length > 0) {
+                          return (
+                            <div className="flex items-start gap-1.5">
+                              <span className="font-semibold text-gray-900 shrink-0 mt-0.5">골프</span>
+                              <div className="flex-1 flex flex-wrap gap-1.5">
+                                {rounds.map((r, i) => (
+                                  <span
+                                    key={i}
+                                    className="text-[11px] px-2 py-0.5 rounded-lg bg-white text-[#3A3A3C] font-semibold flex items-center gap-1"
+                                  >
+                                    <span>{r.dateStr}</span>
+                                    <span className="font-bold text-gray-900">{r.courseName.split(' ')[0]}</span>
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        }
+                        if (hasGolfSchedule) {
+                          return (
+                            <div className="flex items-start gap-1.5">
+                              <span className="font-semibold text-gray-900 shrink-0">골프</span>
+                              <span className="text-[#8E8E93] font-semibold bg-white px-2 py-0.5 rounded-lg text-[11px]">
+                                전체 일정 미선택 (자유·휴양 일정)
+                              </span>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div className="flex items-start gap-1.5">
+                            <span className="font-semibold text-gray-900 shrink-0">투어</span>
+                            <span className="text-[#3A3A3C] font-semibold bg-white px-2 py-0.5 rounded-lg text-[11px]">
+                              {(() => {
+                                const tourOpt = activePackage?.options.find(o => o.id === 'diy-opt-tour' || (o.category === 'activity' && !o.name.includes('마사지') && !o.name.includes('스파')));
+                                const rawTour = tourOpt ? getOptionDisplayName(tourOpt).replace(/^선택 여행 일정:\s*/, '') : `${activePackage?.location || diyLocation} 맞춤 여행`;
+                                return showDetailedCosts ? rawTour : sanitizeNonGolfPriceText(rawTour);
+                              })()}
+                            </span>
                           </div>
-                        </div>
-                      ) : (
-                        <div className="flex items-start gap-1.5">
-                          <span className="font-semibold text-gray-900 shrink-0">투어</span>
-                          <span className="text-[#3A3A3C] font-semibold bg-white px-2 py-0.5 rounded-lg text-[11px]">
-                            {(() => {
-                              const tourOpt = activePackage?.options.find(o => o.id === 'diy-opt-tour' || (o.category === 'activity' && !o.name.includes('마사지') && !o.name.includes('스파')));
-                              const rawTour = tourOpt ? getOptionDisplayName(tourOpt).replace(/^선택 여행 일정:\s*/, '') : `${activePackage?.location || diyLocation} 맞춤 여행`;
-                              return showDetailedCosts ? rawTour : sanitizeNonGolfPriceText(rawTour);
-                            })()}
-                          </span>
-                        </div>
-                      )}
+                        );
+                      })()}
                       <div className="flex items-start gap-1.5">
                         <span className="font-semibold text-gray-900 shrink-0">숙소</span>
                         <span className="text-[#3A3A3C] font-semibold bg-white px-2 py-0.5 rounded-lg text-[11px]">
@@ -3723,33 +4076,55 @@ export const TripPlanner: React.FC<Props> = ({
 
                 {/* 1. Golf Courses or Tour Items List */}
                 <div className="text-xs md:text-sm space-y-1">
-                  {(activePackage ? customGolfCourses.length > 0 : diyActivityMode === 'golf') ? (
-                    <>
-                      <span className="font-bold text-gray-800 flex items-center gap-1 text-[11px] md:text-xs">
-                        <span>⛳</span> 선택 라운딩 골프장 목록:
-                      </span>
-                      <div className="flex flex-wrap gap-1.5 pl-0.5">
-                        {(customGolfCourses.length > 0 ? customGolfCourses : diyGolfCourses.slice(0, diyRounds)).map((course, idx) => (
-                          <span key={idx} className="bg-white px-2 py-1 md:px-2.5 md:py-1 rounded-lg border border-emerald-200 text-[10px] sm:text-[11px] md:text-xs font-bold text-emerald-900 shadow-2xs">
-                            {idx + 1}R: {course}
+                  {(() => {
+                    const { rounds: activeKakaoRounds } = getDateMatchedGolfBreakdown(false);
+                    const isActiveGolfMode = activePackage ? activeKakaoRounds.length > 0 : diyActivityMode === 'golf';
+                    if (isActiveGolfMode) {
+                      const displayRounds = activePackage
+                        ? activeKakaoRounds.map(r => ({ label: `${r.dayNumber}일차`, course: r.courseName }))
+                        : diyGolfCourses.slice(0, diyRounds).map((c, idx) => ({ label: `${idx + 1}R`, course: c }));
+                      return (
+                        <>
+                          <span className="font-bold text-gray-800 flex items-center gap-1 text-[11px] md:text-xs">
+                            <span>⛳</span> 선택 라운딩 골프장 목록:
                           </span>
-                        ))}
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <span className="font-bold text-gray-800 flex items-center gap-1 text-[11px] md:text-xs">
-                        <span>🧳</span> 선택 여행/투어 일정:
-                      </span>
-                      <div className="pl-0.5 text-gray-700 text-xs md:text-sm font-semibold">
-                        {(() => {
-                          const tourOpt = activePackage?.options.find(o => o.id === 'diy-opt-tour' || (o.category === 'activity' && !o.name.includes('마사지') && !o.name.includes('스파')));
-                          if (tourOpt) return getOptionDisplayName(tourOpt).replace(/^선택 여행 일정:\s*/, '');
-                          return selectedTourItems.map(t => t.name).join(' · ') || '자유 여행';
-                        })()}
-                      </div>
-                    </>
-                  )}
+                          <div className="flex flex-wrap gap-1.5 pl-0.5">
+                            {displayRounds.map((item, idx) => (
+                              <span key={idx} className="bg-white px-2 py-1 md:px-2.5 md:py-1 rounded-lg border border-emerald-200 text-[10px] sm:text-[11px] md:text-xs font-bold text-emerald-900 shadow-2xs">
+                                {item.label}: {item.course}
+                              </span>
+                            ))}
+                          </div>
+                        </>
+                      );
+                    }
+                    if (activePackage && hasGolfSchedule) {
+                      return (
+                        <>
+                          <span className="font-bold text-gray-800 flex items-center gap-1 text-[11px] md:text-xs">
+                            <span>⛳</span> 골프 일정:
+                          </span>
+                          <div className="pl-0.5 text-gray-600 text-xs md:text-sm font-semibold">
+                            전체 일정 미선택 (자유·휴양 일정)
+                          </div>
+                        </>
+                      );
+                    }
+                    return (
+                      <>
+                        <span className="font-bold text-gray-800 flex items-center gap-1 text-[11px] md:text-xs">
+                          <span>🧳</span> 선택 여행/투어 일정:
+                        </span>
+                        <div className="pl-0.5 text-gray-700 text-xs md:text-sm font-semibold">
+                          {(() => {
+                            const tourOpt = activePackage?.options.find(o => o.id === 'diy-opt-tour' || (o.category === 'activity' && !o.name.includes('마사지') && !o.name.includes('스파')));
+                            if (tourOpt) return getOptionDisplayName(tourOpt).replace(/^선택 여행 일정:\s*/, '');
+                            return selectedTourItems.map(t => t.name).join(' · ') || '자유 여행';
+                          })()}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 {/* 2. Accommodation & Vehicle */}
@@ -3940,44 +4315,71 @@ export const TripPlanner: React.FC<Props> = ({
               {/* Step 1: Select Round / Day to Modify */}
               <div>
                 <label className="text-xs md:text-sm font-bold text-gray-900 block mb-2 flex items-center justify-between">
-                  <span>1. 변경할 라운딩 회차 선택</span>
+                  <span>1. 일정별 골프 선택 / 미선택 및 변경할 일차 선택</span>
                   <span className="text-xs text-[#0A7E54] font-semibold">
-                    {activeRoundIndex + 1}회차 ({activeRoundIndex + 2}일차)
+                    {activeRoundIndex + 2}일차 ({activeRoundIndex + 1}회차)
                   </span>
                 </label>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {customGolfCourses.map((courseName, rIdx) => {
+                  {customGolfCourses.map((_, rIdx) => {
                     const isCurrentActive = activeRoundIndex === rIdx;
+                    const effectiveCourse = getEffectiveRoundCourse(rIdx);
+                    const isSelectedForDay = Boolean(effectiveCourse);
                     return (
-                      <button
+                      <div
                         key={rIdx}
-                        type="button"
                         onClick={() => setActiveRoundIndex(rIdx)}
-                        className={`p-3 rounded-2xl text-left transition-all duration-200 flex flex-col justify-between cursor-pointer active:scale-95 ${
+                        className={`p-3 rounded-2xl text-left transition-all duration-200 flex flex-col justify-between cursor-pointer active:scale-[0.98] ${
                           isCurrentActive
                             ? 'bg-[#0A7E54] text-white shadow-sm'
-                            : 'bg-[#F2F2F7] hover:bg-gray-200/70 text-gray-900'
+                            : isSelectedForDay
+                              ? 'bg-[#F2F2F7] hover:bg-gray-200/70 text-gray-900'
+                              : 'bg-[#F2F2F7]/60 hover:bg-gray-200/70 text-[#8E8E93]'
                         }`}
                       >
                         <div>
-                          <div className="flex items-center justify-between mb-1">
+                          <div className="flex items-center justify-between gap-1 mb-1">
                             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                               isCurrentActive ? 'bg-white/20 text-white' : 'bg-white text-[#3A3A3C]'
                             }`}>
-                              Day {rIdx + 2} · {rIdx + 1}R
+                              {rIdx + 2}일차
                             </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleToggleGolfDaySelection(rIdx);
+                              }}
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full transition cursor-pointer ${
+                                isSelectedForDay
+                                  ? isCurrentActive
+                                    ? 'bg-emerald-300 text-[#064e3b]'
+                                    : 'bg-[#ECFDF5] text-[#0A7E54]'
+                                  : isCurrentActive
+                                    ? 'bg-white/25 text-white'
+                                    : 'bg-gray-200 text-gray-600'
+                              }`}
+                            >
+                              {isSelectedForDay ? '선택' : '미선택'}
+                            </button>
                           </div>
-                          <div className={`font-bold text-xs md:text-sm line-clamp-1 ${isCurrentActive ? 'text-white' : 'text-gray-900'}`}>
-                            {courseName}
+                          <div className={`font-bold text-xs md:text-sm line-clamp-1 ${
+                            isCurrentActive
+                              ? 'text-white'
+                              : isSelectedForDay
+                                ? 'text-gray-900'
+                                : 'text-[#8E8E93] line-through'
+                          }`}>
+                            {isSelectedForDay ? effectiveCourse : '골프 미선택'}
                           </div>
                         </div>
                         <div className={`text-[10px] mt-1.5 ${
                           isCurrentActive ? 'text-emerald-100' : 'text-[#8E8E93]'
                         }`}>
-                          {isCurrentActive ? '변경 중' : '터치하여 선택'}
+                          {isCurrentActive ? '편집 중' : '터치하여 선택'}
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -4017,33 +4419,63 @@ export const TripPlanner: React.FC<Props> = ({
                 </div>
               </div>
 
-              {/* Step 3: Golf Course Selection Cards */}
+              {/* Step 3: Golf Course Selection Cards + Unselect Option */}
               <div>
                 <div className="flex justify-between items-center mb-2">
                   <label className="text-xs md:text-sm font-bold text-gray-900">
-                    3. {activeRoundIndex + 1}회차 골프장 선택
+                    3. {activeRoundIndex + 2}일차({activeRoundIndex + 1}회차) 골프 선택 / 미선택
                   </label>
                   <span className="text-xs text-[#8E8E93]">
                     {getAvailableGolfCourses().length}개
                   </span>
                 </div>
 
+                {/* Unselect card for current day */}
+                {(() => {
+                  const isUnselected = !getEffectiveRoundCourse(activeRoundIndex);
+                  return (
+                    <div
+                      onClick={() => handleSetGolfDayUnselected(activeRoundIndex)}
+                      className={`mb-2.5 p-3.5 rounded-2xl cursor-pointer transition-all duration-200 active:scale-[0.98] flex items-center justify-between gap-3 ${
+                        isUnselected
+                          ? 'bg-[#F2F2F7] ring-2 ring-[#3A3A3C]/40'
+                          : 'bg-[#F2F2F7]/70 hover:bg-[#F2F2F7]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-9 h-9 rounded-xl bg-white text-sm flex items-center justify-center shrink-0 shadow-2xs">
+                          ➖
+                        </span>
+                        <div>
+                          <div className="font-bold text-xs sm:text-sm text-gray-900">
+                            {activeRoundIndex + 2}일차 골프 미선택 (자유·휴양 일정)
+                          </div>
+                          <div className="text-[11px] text-[#8E8E93]">
+                            해당 일차 라운딩을 제외하며 그린피 비용이 차감됩니다.
+                          </div>
+                        </div>
+                      </div>
+                      <span className={`px-3 py-1 rounded-xl text-xs font-bold shrink-0 ${
+                        isUnselected ? 'bg-[#3A3A3C] text-white' : 'bg-white text-[#8E8E93] shadow-2xs'
+                      }`}>
+                        {isUnselected ? '✓ 미선택' : '미선택'}
+                      </span>
+                    </div>
+                  );
+                })()}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {getAvailableGolfCourses().map((course) => {
-                    const isAssignedToActiveRound = customGolfCourses[activeRoundIndex] === course.name;
+                    const effectiveActive = getEffectiveRoundCourse(activeRoundIndex);
+                    const isAssignedToActiveRound = effectiveActive === course.name;
                     const assignedRounds = customGolfCourses
-                      .map((c, i) => c === course.name ? i + 1 : null)
-                      .filter((n): n is number => n !== null);
+                      .map((_, i) => getEffectiveRoundCourse(i) === course.name ? `${i + 2}일` : null)
+                      .filter((n): n is string => n !== null);
 
                     return (
                       <div
                         key={course.id}
-                        onClick={() => {
-                          const updated = [...customGolfCourses];
-                          updated[activeRoundIndex] = course.name;
-                          setCustomGolfCourses(updated);
-                          showToast(`⛳ ${activeRoundIndex + 1}회차 코스가 '${course.name.split(' ')[0]}'으로 변경되었습니다.`);
-                        }}
+                        onClick={() => handleSelectGolfCourseForRound(activeRoundIndex, course.name)}
                         className={`p-3.5 md:p-4 rounded-2xl text-xs md:text-sm cursor-pointer transition-all duration-200 flex flex-col justify-between active:scale-[0.98] ${
                           isAssignedToActiveRound
                             ? 'bg-[#ECFDF5] ring-2 ring-[#0A7E54]'
@@ -4092,7 +4524,7 @@ export const TripPlanner: React.FC<Props> = ({
                           <div className="flex items-center gap-1.5">
                             {assignedRounds.length > 0 && (
                               <span className="text-[10px] bg-white text-[#0A7E54] px-2 py-1 rounded-full font-semibold">
-                                {assignedRounds.join(', ')}R
+                                {assignedRounds.join(', ')}
                               </span>
                             )}
                             <span className={`px-3 py-1.5 rounded-xl font-semibold text-xs transition ${
@@ -4116,14 +4548,21 @@ export const TripPlanner: React.FC<Props> = ({
             <div className="px-4 py-3 md:px-0 md:py-0 md:pt-4 border-t border-black/[0.06] bg-white/90 backdrop-blur-md sticky bottom-0 z-10 flex flex-col md:flex-row justify-between items-center gap-3 shrink-0" style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 0.75rem)' }}>
               <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-start">
                 <div>
-                  <span className="text-[11px] text-[#8E8E93] block">골프장 변경 차액 (1인 기준)</span>
-                  <span className="text-sm md:text-base font-bold text-[#0A7E54]">
-                    {getGolfDeltaTotal() === 0 
-                      ? '기본 코스 ($0)' 
-                      : getGolfDeltaTotal() > 0 
-                      ? `+$${getGolfDeltaTotal()} / 1인` 
-                      : `-$${Math.abs(getGolfDeltaTotal())} / 1인`}
-                  </span>
+                  {(() => {
+                    const { rounds: activeModalRounds, totalGolfUSD } = getDateMatchedGolfBreakdown(false);
+                    return (
+                      <>
+                        <span className="text-[11px] text-[#8E8E93] block">
+                          선택 골프 {activeModalRounds.length}회 / 미선택 {customGolfCourses.length - activeModalRounds.length}일 (1인 합계)
+                        </span>
+                        <span className="text-sm md:text-base font-bold text-[#0A7E54] tabular-nums">
+                          {activeModalRounds.length === 0
+                            ? '전체 미선택 ($0)'
+                            : `1인 $${totalGolfUSD.toLocaleString()} USD`}
+                        </span>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 {isGolfCoursesModified && (
@@ -4132,6 +4571,10 @@ export const TripPlanner: React.FC<Props> = ({
                     onClick={() => {
                       if (activePackage) {
                         setCustomGolfCourses([...activePackage.golfCourses]);
+                        const golfOpt = activePackage.options.find(o => o.category === 'golf');
+                        if (golfOpt) {
+                          setSelectedOptionIds(prev => new Set(prev).add(golfOpt.id));
+                        }
                         showToast('🔄 기본 추천 골프장 코스로 초기화되었습니다.');
                       }
                     }}
