@@ -1698,9 +1698,14 @@ const App: React.FC = () => {
         <div className="max-w-7xl mx-auto px-2 sm:px-4 py-2 sm:py-2.5 flex justify-between items-center gap-1.5 sm:gap-2">
           {/* Left: Logo & Live Ho Chi Minh Weather */}
           <div className="flex items-center gap-1 min-[400px]:gap-1.5 sm:gap-2.5 min-w-0">
-            <button type="button" onClick={() => navigateTo('home', null)} className="flex items-center gap-1 sm:gap-2 active:scale-95 transition-transform duration-200 shrink-0 cursor-pointer">
-               <div className="w-6 h-6 sm:w-8 sm:h-8 bg-[#0A7E54] rounded-[8px] sm:rounded-[10px] flex items-center justify-center text-white font-black text-[11px] sm:text-sm shadow-xs">M</div>
-               <h1 className="text-[13px] min-[400px]:text-sm sm:text-lg font-extrabold text-gray-900 tracking-tight uppercase whitespace-nowrap">MANGO TOUR</h1>
+            <button type="button" onClick={() => navigateTo('home', null)} className="flex items-center gap-1.5 sm:gap-2.5 active:scale-95 transition-transform duration-200 shrink-0 cursor-pointer">
+               <img
+                 src="https://res.cloudinary.com/ducor31pp/image/upload/v1796461106/i4dqrrzzeftx6svasyc7.png"
+                 alt="MANGO TOUR 로고"
+                 referrerPolicy="no-referrer"
+                 className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-xs"
+               />
+               <h1 className="text-[14px] min-[400px]:text-[15px] sm:text-lg font-semibold text-gray-900 tracking-wide uppercase whitespace-nowrap">MANGO TOUR</h1>
             </button>
             <VietnamWeatherBadge />
           </div>
@@ -1929,9 +1934,20 @@ const App: React.FC = () => {
 
       <div className={`mt-auto w-full max-w-7xl mx-auto px-0 md:px-4 no-print ${currentPage === 'home' ? 'pt-0' : 'pt-2 md:pt-3'}`}>
         <footer className="bg-gray-800 text-gray-400 py-4 sm:py-5 px-3 sm:px-6 text-center text-xs rounded-none shadow-none md:shadow-md">
+          <div className="flex items-center justify-center gap-2 mb-2.5">
+            <img
+              src="https://res.cloudinary.com/ducor31pp/image/upload/v1796461106/i4dqrrzzeftx6svasyc7.png"
+              alt="MANGO TOUR 로고"
+              referrerPolicy="no-referrer"
+              className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-xs"
+            />
+            <span className="text-sm sm:text-base font-semibold text-white tracking-wide uppercase whitespace-nowrap">
+              MANGO TOUR
+            </span>
+          </div>
           <p>MANGO TOUR TRAVEL AGENCY | <span className="ml-1 font-semibold text-gray-300">+84 37 720 4451</span> | 
             <a href="https://open.kakao.com/o/sSFSVlZi" target="_blank" rel="noopener noreferrer" className="ml-1 hover:text-gold-400 transition">
-              Kakao: <span className="font-bold">MANGO TOUR</span>
+              Kakao: <span className="font-semibold tracking-wide">MANGO TOUR</span>
             </a>
           </p>
           <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 text-[11px] text-gray-400 px-2">

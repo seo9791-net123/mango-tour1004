@@ -29,10 +29,13 @@ const Privacy: React.FC<Props> = ({ onGoHome }) => {
               className="flex items-center gap-2 text-deepgreen hover:text-gold-600 transition active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
               title="망고투어 메인 홈으로 이동"
             >
-              <div className="w-8 h-8 bg-gold-500 rounded-full flex items-center justify-center text-white font-black text-sm shadow-xs shrink-0">
-                M
-              </div>
-              <span className="font-black text-sm sm:text-base tracking-tight uppercase whitespace-nowrap">MANGO TOUR</span>
+              <img
+                src="https://res.cloudinary.com/ducor31pp/image/upload/v1796461106/i4dqrrzzeftx6svasyc7.png"
+                alt="MANGO TOUR 로고"
+                referrerPolicy="no-referrer"
+                className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-xs"
+              />
+              <span className="font-semibold text-sm sm:text-base text-gray-900 tracking-wide uppercase whitespace-nowrap">MANGO TOUR</span>
             </button>
             <span className="text-gray-300">|</span>
             <span className="text-xs sm:text-sm font-bold text-gray-700 whitespace-nowrap truncate">개인정보처리방침</span>
