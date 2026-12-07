@@ -460,6 +460,20 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
               <p className="text-[11px] text-center text-[#727278] leading-snug">
                 전담 매니저 1:1 일정 맞춤 · 노쇼핑·노옵션 보장
               </p>
+
+              {/* 간편 예약 및 안심 결제 절차 안내 */}
+              <div className="rounded-2xl border border-[#0B5D3B]/15 bg-[#F6FAF8] p-3.5 sm:p-4 space-y-2 text-left">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#0B5D3B]">
+                  <ShieldCheck className="w-4 h-4 text-[#C5A028] shrink-0" aria-hidden="true" />
+                  <span>간편 예약 및 안심 결제 절차</span>
+                </div>
+                <p className="text-[11px] sm:text-xs font-semibold text-gray-800 leading-relaxed break-keep">
+                  Step 1. 온라인 견적 신청 → Step 2. 담당 매니저 티오프/객실 확정 안내 → Step 3. 예약금 결제 (원화 KRW 국내 계좌이체 가능) → Step 4. 확정 바우처 발급 및 현지 VIP 의전
+                </p>
+                <p className="text-[10.5px] sm:text-[11px] text-[#5A5A60] leading-snug break-keep pt-1.5 border-t border-[#0B5D3B]/10">
+                  ※ 별도의 해외 송금 수수료 없이 원화(KRW) 국내 계좌이체로 편리하게 예약하실 수 있습니다.
+                </p>
+              </div>
             </div>
           </aside>
 

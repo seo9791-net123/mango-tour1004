@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import { Product } from '../types';
+import { COMPANY_INFO } from '../constants';
 import A4QuotationDocument, { CostItem, ItineraryDay, ReservationNoticeData } from './A4QuotationDocument';
 import { getTravelDays, calculateCostItemTotal } from '../utils/costBreakdownUtils';
 import { generateQuotationPdf } from '../utils/quotationExportUtils';
@@ -363,7 +365,7 @@ const QuotationModal: React.FC<Props> = ({
         '',
         ...(itineraryLines.length > 0 ? ['[5. 예정 일정표 요약]', ...itineraryLines, ''] : []),
         '==================================================',
-        'MANGO TOUR | +84 37 720 4451 | Kakao: MANGO TOUR',
+        `${COMPANY_INFO.brandName} | ${COMPANY_INFO.phone} | Kakao: ${COMPANY_INFO.kakaoId}`,
       ].join('\n');
 
       setCustomerName(trimmedName);
@@ -629,7 +631,7 @@ const QuotationModal: React.FC<Props> = ({
             customerContact={inquiryContact.trim() || undefined}
             personCount={personCount}
             managerName="망고투어 전문 상담팀"
-            managerContact="+84 37 720 4451"
+            managerContact={COMPANY_INFO.phone}
             location={product.location}
             duration={product.duration}
             departureDate={departureDate}
@@ -647,6 +649,22 @@ const QuotationModal: React.FC<Props> = ({
             uncheckedKeys={uncheckedKeys}
             onUncheckedKeysChange={setUncheckedKeys}
           />
+
+          {/* 간편 예약 및 안심 결제 절차 안내 */}
+          <div className="no-print max-w-[794px] mx-auto mt-3 md:mt-4 px-3 md:px-0 pb-3">
+            <div className="rounded-2xl border border-[#0B5D3B]/15 bg-[#F6FAF8] p-4 space-y-2 shadow-2xs">
+              <div className="flex items-center gap-1.5 text-xs sm:text-[13px] font-extrabold text-[#0B5D3B]">
+                <ShieldCheck className="w-4 h-4 text-[#C5A028] shrink-0" aria-hidden="true" />
+                <span>간편 예약 및 안심 결제 절차</span>
+              </div>
+              <p className="text-[11px] sm:text-xs font-semibold text-gray-800 leading-relaxed break-keep">
+                Step 1. 온라인 견적 신청 → Step 2. 담당 매니저 티오프/객실 확정 안내 → Step 3. 예약금 결제 (원화 KRW 국내 계좌이체 가능) → Step 4. 확정 바우처 발급 및 현지 VIP 의전
+              </p>
+              <p className="text-[10.5px] sm:text-[11px] text-[#5A5A60] leading-snug break-keep pt-1.5 border-t border-[#0B5D3B]/10">
+                ※ 별도의 해외 송금 수수료 없이 원화(KRW) 국내 계좌이체로 편리하게 예약하실 수 있습니다.
+              </p>
+            </div>
+          </div>
         </div>
 
         {/* Unified Sticky Bottom Action Bar for 1:1 Online Application */}
@@ -866,6 +884,20 @@ const QuotationModal: React.FC<Props> = ({
                   <div className="text-[11px] text-[#0A7E54] font-semibold bg-white px-2.5 py-1 rounded-full shrink-0">
                     항목 {selectedCostItems.length}개
                   </div>
+                </div>
+
+                {/* 간편 예약 및 안심 결제 절차 안내 */}
+                <div className="rounded-2xl border border-[#0B5D3B]/15 bg-[#F6FAF8] p-3.5 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#0B5D3B]">
+                    <ShieldCheck className="w-4 h-4 text-[#C5A028] shrink-0" aria-hidden="true" />
+                    <span>간편 예약 및 안심 결제 절차</span>
+                  </div>
+                  <p className="text-[11px] font-semibold text-gray-800 leading-relaxed break-keep">
+                    Step 1. 온라인 견적 신청 → Step 2. 담당 매니저 티오프/객실 확정 안내 → Step 3. 예약금 결제 (원화 KRW 국내 계좌이체 가능) → Step 4. 확정 바우처 발급 및 현지 VIP 의전
+                  </p>
+                  <p className="text-[10.5px] text-[#5A5A60] leading-snug break-keep pt-1 border-t border-[#0B5D3B]/10">
+                    ※ 별도의 해외 송금 수수료 없이 원화(KRW) 국내 계좌이체로 편리하게 예약하실 수 있습니다.
+                  </p>
                 </div>
 
                 {inquiryError && (

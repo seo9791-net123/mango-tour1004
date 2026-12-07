@@ -1,6 +1,18 @@
 
 import { Product, VideoItem, CommunityPost, PageContent, MenuItem, PopupNotification, RecommendedDiscountPopup, CustomTripPackage, MasterOptionPool, NoticeItem } from './types';
 
+export const COMPANY_INFO = {
+  brandName: "MANGO TOUR",
+  englishName: "MANGO TOUR TRAVEL AGENCY",
+  subtitle: "베트남 호치민 현지 직영 프리미엄 골프 · 자유여행 전문",
+  phone: "+84 37 720 4451",
+  kakaoId: "MANGO TOUR",
+  operatingHours: "연중무휴 09:00 ~ 22:00 (한국시간 기준)",
+  paymentNotice: "원화(KRW) 국내 계좌이체 예약 지원",
+  officeAddress: "", // 추후 호치민 현지 오피스 주소 입력 시 자동 노출
+  licenseNumber: "", // 추후 베트남 국제여행업 라이선스 번호 입력 시 자동 노출
+};
+
 export const LOCATIONS = ['호치민', '붕따우', '무이네', '나트랑', '달랏'];
 export const THEMES = ['골프', '관광', '먹거리', '비지니스'];
 export const ACCOMMODATIONS = ['3성급', '4성급', '호텔 숙박(고급 호텔)', '풀빌라'];

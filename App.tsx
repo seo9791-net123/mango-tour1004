@@ -28,7 +28,7 @@ import Privacy from './components/Privacy';
 import Terms from './components/Terms';
 import SplashScreen from './components/SplashScreen';
 import VietnamWeatherBadge from './components/VietnamWeatherBadge';
-import { INITIAL_PRODUCTS, INITIAL_VIDEOS, INITIAL_POSTS, HERO_IMAGES, SUB_MENU_ITEMS, normalizeMenuItemsOrder, INITIAL_PAGE_CONTENTS, INITIAL_POPUP, INITIAL_RECOMMENDED_DISCOUNT_POPUP, INITIAL_NOTICES, INITIAL_CUSTOM_PACKAGES, INITIAL_MASTER_OPTION_POOL } from './constants';
+import { COMPANY_INFO, INITIAL_PRODUCTS, INITIAL_VIDEOS, INITIAL_POSTS, HERO_IMAGES, SUB_MENU_ITEMS, normalizeMenuItemsOrder, INITIAL_PAGE_CONTENTS, INITIAL_POPUP, INITIAL_RECOMMENDED_DISCOUNT_POPUP, INITIAL_NOTICES, INITIAL_CUSTOM_PACKAGES, INITIAL_MASTER_OPTION_POOL } from './constants';
 import { User, Product, VideoItem, CommunityPost, Comment as PostComment, PageContent, MenuItem, PopupNotification, RecommendedDiscountPopup, NoticeItem, CustomTripPackage, MasterOptionPool, ChatMessage, QuotationVisibilitySettings } from './types';
 import { supabaseService } from './services/supabaseService';
 import { fetchProductsFromCsvSheet, getProductsSheetUrl, mergeProductsWithSupabaseOverrides } from './services/googleSheetService';
@@ -1933,8 +1933,9 @@ const App: React.FC = () => {
       </main>
 
       <div className={`mt-auto w-full max-w-7xl mx-auto px-0 md:px-4 no-print ${currentPage === 'home' ? 'pt-0' : 'pt-2 md:pt-3'}`}>
-        <footer className="bg-gray-800 text-gray-400 py-4 sm:py-5 px-3 sm:px-6 text-center text-xs rounded-none shadow-none md:shadow-md">
-          <div className="flex items-center justify-center gap-2 mb-2.5">
+        <footer className="bg-gray-800 text-gray-400 py-5 sm:py-6 px-3 sm:px-6 text-center text-xs rounded-none shadow-none md:shadow-md">
+          {/* 1. 브랜드 영역 */}
+          <div className="flex flex-wrap items-center justify-center gap-2 mb-2.5">
             <img
               src="https://res.cloudinary.com/ducor31pp/image/upload/v1796570945/ay0azk7mkmnnmbvjakc4.jpg"
               alt="MANGO TOUR 로고"
@@ -1942,34 +1943,76 @@ const App: React.FC = () => {
               className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-xs"
             />
             <span className="text-sm sm:text-base font-semibold text-white tracking-wide uppercase whitespace-nowrap">
-              MANGO TOUR
+              {COMPANY_INFO.brandName}
+            </span>
+            <span className="hidden sm:inline text-gray-600" aria-hidden="true">|</span>
+            <span className="text-[11px] sm:text-xs font-medium text-emerald-300/95 break-keep">
+              {COMPANY_INFO.subtitle}
             </span>
           </div>
-          <p>MANGO TOUR TRAVEL AGENCY | <span className="ml-1 font-semibold text-gray-300">+84 37 720 4451</span> | 
-            <a href="https://open.kakao.com/o/sSFSVlZi" target="_blank" rel="noopener noreferrer" className="ml-1 hover:text-gold-400 transition">
-              Kakao: <span className="font-semibold tracking-wide">MANGO TOUR</span>
-            </a>
-          </p>
-          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 text-[11px] text-gray-400 px-2">
-            <button 
-              type="button"
-              onClick={() => navigateTo('privacy')} 
-              className="text-gray-300 hover:text-gold-400 font-bold underline transition cursor-pointer whitespace-nowrap"
-            >
-              개인정보처리방침
-            </button>
-            <span className="text-gray-600">|</span>
-            <button 
-              type="button"
-              onClick={() => navigateTo('terms')} 
-              className="text-gray-300 hover:text-gold-400 font-bold underline transition cursor-pointer whitespace-nowrap"
-            >
-              이용약관
-            </button>
-            <span className="text-gray-600">|</span>
-            <span className="whitespace-nowrap">대표자: 김일선</span>
+
+          {/* 2. 신뢰 및 운영 안내 */}
+          <div className="space-y-1 text-[11px] sm:text-xs text-gray-300 leading-relaxed break-keep">
+            <p>
+              베트남 호치민 현지 직영 운영 · 1:1 전담 매니저 실시간 케어 · {COMPANY_INFO.paymentNotice}
+            </p>
+            {(COMPANY_INFO.officeAddress.trim() || COMPANY_INFO.licenseNumber.trim()) && (
+              <p className="text-[11px] text-gray-400 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
+                {COMPANY_INFO.officeAddress.trim() && (
+                  <span>현지 오피스: {COMPANY_INFO.officeAddress.trim()}</span>
+                )}
+                {COMPANY_INFO.officeAddress.trim() && COMPANY_INFO.licenseNumber.trim() && (
+                  <span className="text-gray-600" aria-hidden="true">|</span>
+                )}
+                {COMPANY_INFO.licenseNumber.trim() && (
+                  <span>여행업 등록번호: {COMPANY_INFO.licenseNumber.trim()}</span>
+                )}
+              </p>
+            )}
           </div>
-          <p className="mt-2 text-[10px] text-gray-500">© MANGO TOUR. All rights reserved.</p>
+
+          {/* 3. 고객센터 및 상담 안내 */}
+          <div className="mt-2.5 pt-2.5 border-t border-gray-700/70 space-y-2">
+            <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11px] sm:text-xs text-gray-300 leading-relaxed">
+              <span>
+                직통 전화: <span className="font-semibold text-gray-200 tabular-nums">{COMPANY_INFO.phone}</span>
+              </span>
+              <span className="text-gray-600" aria-hidden="true">|</span>
+              <a
+                href="https://open.kakao.com/o/sSFSVlZi"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-gold-400 transition"
+              >
+                카카오톡 채널: <span className="font-semibold tracking-wide text-gray-200">{COMPANY_INFO.kakaoId}</span>
+              </a>
+              <span className="text-gray-600" aria-hidden="true">|</span>
+              <span>
+                운영시간: <span className="text-gray-300">{COMPANY_INFO.operatingHours}</span>
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 text-[11px] text-gray-400 px-2">
+              <button 
+                type="button"
+                onClick={() => navigateTo('privacy')} 
+                className="text-gray-300 hover:text-gold-400 font-bold underline transition cursor-pointer whitespace-nowrap"
+              >
+                개인정보처리방침
+              </button>
+              <span className="text-gray-600">|</span>
+              <button 
+                type="button"
+                onClick={() => navigateTo('terms')} 
+                className="text-gray-300 hover:text-gold-400 font-bold underline transition cursor-pointer whitespace-nowrap"
+              >
+                이용약관
+              </button>
+              <span className="text-gray-600">|</span>
+              <span className="whitespace-nowrap">대표자: 김일선</span>
+            </div>
+            <p className="text-[10px] text-gray-500">© {COMPANY_INFO.brandName}. All rights reserved.</p>
+          </div>
         </footer>
       </div>
 

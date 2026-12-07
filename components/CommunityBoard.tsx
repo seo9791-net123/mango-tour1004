@@ -276,7 +276,8 @@ const CommunityBoard: React.FC<Props> = ({
   };
 
   const handleDelete = async (id: string) => {
-    if ((isAdmin || viewingPost?.author === user?.username || viewingPost?.author === user?.nickname) && (await appConfirm('정말 게시글을 삭제하시겠습니까?'))) {
+    if (!isAdmin) return;
+    if (await appConfirm('정말 게시글을 삭제하시겠습니까?')) {
       onUpdatePosts(posts.filter(p => p.id !== id));
       if (viewingPost?.id === id) {
         setViewingPost(null);
@@ -287,6 +288,7 @@ const CommunityBoard: React.FC<Props> = ({
 
   // Edit Functions
   const startEdit = () => {
+    if (!isAdmin) return;
     if (viewingPost) {
       setEditForm({ ...viewingPost });
       setEditImageBroken(false);
@@ -303,7 +305,7 @@ const CommunityBoard: React.FC<Props> = ({
   };
 
   const saveEdit = async () => {
-    if (!editForm || !viewingPost) return;
+    if (!isAdmin || !editForm || !viewingPost) return;
     if (!editForm.title.trim() || !editForm.content.trim()) {
       await appAlert('제목과 내용은 필수입니다.');
       return;
@@ -940,8 +942,8 @@ const CommunityBoard: React.FC<Props> = ({
                               </button>
                             </div>
 
-                            {/* Author / Admin Quick Edit & Delete inside Modal */}
-                            {(isAdmin || viewingPost.author === user.nickname || viewingPost.author === user.username) && (
+                            {/* Admin Quick Edit & Delete inside Modal (Strictly Admin Only) */}
+                            {isAdmin && (
                               <div className="flex items-center gap-1.5 shrink-0">
                                 <button
                                   type="button"
@@ -949,7 +951,7 @@ const CommunityBoard: React.FC<Props> = ({
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 hover:bg-[#0A7E54] text-[#0A7E54] hover:text-white border border-emerald-200 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
                                 >
                                   <Pencil className="w-3 h-3" />
-                                  <span>사진·글 편집</span>
+                                  <span>게시글 수정</span>
                                 </button>
                                 <button
                                   type="button"
@@ -957,7 +959,7 @@ const CommunityBoard: React.FC<Props> = ({
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-red-50 hover:bg-red-500 text-red-600 hover:text-white border border-red-200 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
                                 >
                                   <Trash2 className="w-3 h-3" />
-                                  <span>삭제</span>
+                                  <span>삭제하기</span>
                                 </button>
                               </div>
                             )}
@@ -1174,8 +1176,8 @@ const CommunityBoard: React.FC<Props> = ({
                   </div>
                 )}
                 
-                {/* Action Buttons */}
-                {(isEditing || isAdmin || viewingPost.author === user.nickname || viewingPost.author === user.username) && (
+                {/* Action Buttons (Strictly Admin Only) */}
+                {isAdmin && (
                   <div className="mt-7 pt-4 border-t border-gray-100 flex justify-end gap-2">
                      {isEditing ? (
                         <>
@@ -1203,15 +1205,15 @@ const CommunityBoard: React.FC<Props> = ({
                               className="inline-flex items-center gap-1 text-[#0A7E54] hover:text-white hover:bg-[#0A7E54] font-bold text-xs bg-emerald-50 border border-emerald-200 px-3.5 py-2 rounded-xl transition whitespace-nowrap cursor-pointer"
                            >
                                <Pencil className="w-3.5 h-3.5" />
-                               <span>사진·글 편집</span>
+                               <span>게시글 수정</span>
                            </button>
                            <button 
                               type="button"
                               onClick={() => handleDelete(viewingPost.id)}
                               className="inline-flex items-center gap-1 text-red-500 hover:text-white hover:bg-red-500 font-bold text-xs bg-red-50 border border-red-200 px-3.5 py-2 rounded-xl transition whitespace-nowrap cursor-pointer"
                            >
-                               <Trash2 className="w-3.5 h-3.5" />
-                               <span>삭제하기</span>
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>삭제하기</span>
                            </button>
                         </>
                      )}

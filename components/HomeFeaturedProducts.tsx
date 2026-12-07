@@ -52,11 +52,18 @@ const scoreProduct = (product: Product, index: number): number => {
   return score;
 };
 
+const isForMenProduct = (product: Product): boolean => {
+  const text = `${product.title || ''} ${stripHtmlToPlainText(product.description || '')} ${product.location || ''} ${product.type || ''}`;
+  return /for\s*men/i.test(text);
+};
+
 const selectFeaturedProducts = (products: Product[]): Product[] => {
   if (!products || products.length === 0) return [];
-  if (products.length <= 4) return products;
+  const publicProducts = products.filter((p) => !isForMenProduct(p));
+  if (publicProducts.length === 0) return [];
+  if (publicProducts.length <= 4) return publicProducts;
 
-  const ranked = products
+  const ranked = publicProducts
     .map((product, index) => ({ product, score: scoreProduct(product, index) }))
     .sort((a, b) => b.score - a.score);
 

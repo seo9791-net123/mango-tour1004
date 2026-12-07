@@ -37,8 +37,9 @@ const HomeFeaturedReviews: React.FC<Props> = ({
 
   return (
     <section
+      id="home-featured-reviews"
       aria-labelledby="home-featured-reviews-heading"
-      className="w-full max-w-7xl mx-auto px-0 md:px-4 shrink-0"
+      className="w-full max-w-7xl mx-auto px-0 md:px-4 shrink-0 scroll-mt-20"
     >
       <div className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm px-4 md:px-6 py-5 sm:py-6">
         {/* Section Header */}

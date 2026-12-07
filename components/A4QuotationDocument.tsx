@@ -5,6 +5,7 @@ import {
 } from '../utils/quotationExportUtils';
 import { appAlert } from '../services/dialogService';
 import { isGolfCostItem, sanitizeNonGolfPriceText } from '../utils/costBreakdownUtils';
+import { COMPANY_INFO } from '../constants';
 
 export interface CostItem {
   category: string;
@@ -65,7 +66,7 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
   customerContact,
   personCount = 1,
   managerName = '망고투어 전문 상담팀',
-  managerContact = '+84 37 720 4451 (카카오: vnseen1)',
+  managerContact = `${COMPANY_INFO.phone} (카카오: ${COMPANY_INFO.kakaoId})`,
   location = '베트남 호치민 / 붕따우',
   duration = '4박 5일',
   departureDate,
@@ -1017,8 +1018,13 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
             </p>
           )}
           <div className="pt-2 border-t border-amber-200/60 mt-2 flex flex-col sm:flex-row justify-between items-start sm:items-center text-[9px] xs:text-[10px] sm:text-[11px] text-gray-500 gap-1">
-            <span className="break-all">MANGO TOUR : 59 LE VAN THIEM PMH Q7, HOCHIMINH, VIETNAM</span>
-            <span className="break-all">고객센터: +84 37 720 4451 | 카카오톡: open.kakao.com/o/sSFSVlZi</span>
+            <span className="break-all">
+              {COMPANY_INFO.officeAddress.trim()
+                ? `${COMPANY_INFO.brandName} : ${COMPANY_INFO.officeAddress.trim()}`
+                : `${COMPANY_INFO.brandName} : ${COMPANY_INFO.subtitle}`}
+              {COMPANY_INFO.licenseNumber.trim() ? ` | 등록번호: ${COMPANY_INFO.licenseNumber.trim()}` : ''}
+            </span>
+            <span className="break-all">고객센터: {COMPANY_INFO.phone} | 카카오톡: {COMPANY_INFO.kakaoId} (open.kakao.com/o/sSFSVlZi)</span>
           </div>
         </div>
       </div>
@@ -1228,8 +1234,13 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
             </div>
           )}
           <div style={{ borderTop: '1px solid #fde68a', marginTop: '10px', paddingTop: '8px', fontSize: '10px', color: '#6b7280', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span>MANGO TOUR : 59 LE VAN THIEM PMH Q7, HOCHIMINH, VIETNAM</span>
-            <span>고객센터: +84 37 720 4451 | 카카오톡: open.kakao.com/o/sSFSVlZi</span>
+            <span>
+              {COMPANY_INFO.officeAddress.trim()
+                ? `${COMPANY_INFO.brandName} : ${COMPANY_INFO.officeAddress.trim()}`
+                : `${COMPANY_INFO.brandName} : ${COMPANY_INFO.subtitle}`}
+              {COMPANY_INFO.licenseNumber.trim() ? ` | 등록번호: ${COMPANY_INFO.licenseNumber.trim()}` : ''}
+            </span>
+            <span>고객센터: {COMPANY_INFO.phone} | 카카오톡: {COMPANY_INFO.kakaoId} (open.kakao.com/o/sSFSVlZi)</span>
           </div>
         </div>
       </div>
