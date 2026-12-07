@@ -277,7 +277,7 @@ const SplashScreen: React.FC<SplashScreenProps> = ({ isExiting }) => {
         {/* Clean Brand Logo */}
         <div className="flex items-center justify-center gap-2.5 mb-3">
           <img
-            src="https://res.cloudinary.com/ducor31pp/image/upload/v1796461106/i4dqrrzzeftx6svasyc7.png"
+            src="https://res.cloudinary.com/ducor31pp/image/upload/v1796570945/ay0azk7mkmnnmbvjakc4.jpg"
             alt="MANGO TOUR 로고"
             referrerPolicy="no-referrer"
             className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-sm"

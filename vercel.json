@@ -27,6 +27,8 @@
     }
   ],
   "rewrites": [
+    { "source": "/robots.txt", "destination": "/robots.txt" },
+    { "source": "/sitemap.xml", "destination": "/sitemap.xml" },
     { "source": "/sw.js", "destination": "/sw.js" },
     { "source": "/uploads/(.*)", "destination": "/uploads/$1" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }

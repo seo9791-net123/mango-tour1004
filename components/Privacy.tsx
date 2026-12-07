@@ -30,7 +30,7 @@ const Privacy: React.FC<Props> = ({ onGoHome }) => {
               title="망고투어 메인 홈으로 이동"
             >
               <img
-                src="https://res.cloudinary.com/ducor31pp/image/upload/v1796461106/i4dqrrzzeftx6svasyc7.png"
+                src="https://res.cloudinary.com/ducor31pp/image/upload/v1796570945/ay0azk7mkmnnmbvjakc4.jpg"
                 alt="MANGO TOUR 로고"
                 referrerPolicy="no-referrer"
                 className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-xs"

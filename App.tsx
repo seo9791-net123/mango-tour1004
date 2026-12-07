@@ -1700,7 +1700,7 @@ const App: React.FC = () => {
           <div className="flex items-center gap-1 min-[400px]:gap-1.5 sm:gap-2.5 min-w-0">
             <button type="button" onClick={() => navigateTo('home', null)} className="flex items-center gap-1.5 sm:gap-2.5 active:scale-95 transition-transform duration-200 shrink-0 cursor-pointer">
                <img
-                 src="https://res.cloudinary.com/ducor31pp/image/upload/v1796461106/i4dqrrzzeftx6svasyc7.png"
+                 src="https://res.cloudinary.com/ducor31pp/image/upload/v1796570945/ay0azk7mkmnnmbvjakc4.jpg"
                  alt="MANGO TOUR 로고"
                  referrerPolicy="no-referrer"
                  className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-xs"
@@ -1936,7 +1936,7 @@ const App: React.FC = () => {
         <footer className="bg-gray-800 text-gray-400 py-4 sm:py-5 px-3 sm:px-6 text-center text-xs rounded-none shadow-none md:shadow-md">
           <div className="flex items-center justify-center gap-2 mb-2.5">
             <img
-              src="https://res.cloudinary.com/ducor31pp/image/upload/v1796461106/i4dqrrzzeftx6svasyc7.png"
+              src="https://res.cloudinary.com/ducor31pp/image/upload/v1796570945/ay0azk7mkmnnmbvjakc4.jpg"
               alt="MANGO TOUR 로고"
               referrerPolicy="no-referrer"
               className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-xs"
