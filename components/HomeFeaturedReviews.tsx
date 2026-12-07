@@ -21,7 +21,7 @@ const selectTopReviews = (posts: CommunityPost[]): CommunityPost[] => {
       if (scoreB !== scoreA) return scoreB - scoreA;
       return String(b.date || '').localeCompare(String(a.date || ''));
     })
-    .slice(0, 3);
+    .slice(0, 4);
 };
 
 const HomeFeaturedReviews: React.FC<Props> = ({
@@ -67,8 +67,8 @@ const HomeFeaturedReviews: React.FC<Props> = ({
           )}
         </div>
 
-        {/* Mobile: Horizontal Swipe (scrollbar hidden) | PC (md+): 3 Cards in 1 Row */}
-        <div className="flex md:grid md:grid-cols-3 gap-3 md:gap-4 overflow-x-auto md:overflow-visible scrollbar-hide snap-x snap-mandatory -mx-4 px-4 md:mx-0 md:px-0 pb-1 md:pb-0">
+        {/* Mobile: Horizontal Swipe (scrollbar hidden) | PC (md+): 4 Cards in 1 Row (aligned with HomeFeaturedProducts) */}
+        <div className="flex md:grid md:grid-cols-4 gap-3 md:gap-4 overflow-x-auto md:overflow-visible scrollbar-hide snap-x snap-mandatory -mx-4 px-4 md:mx-0 md:px-0 pb-1 md:pb-0">
           {topPosts.map((post) => {
             const commentCount = post.comments ? post.comments.length : 0;
             const metaText = [post.region, post.theme].filter(Boolean).join(' · ');
@@ -79,10 +79,10 @@ const HomeFeaturedReviews: React.FC<Props> = ({
                 key={post.id}
                 type="button"
                 onClick={() => onSelectPost(post)}
-                className="shrink-0 w-[78vw] max-w-[300px] sm:w-[52vw] sm:max-w-[330px] md:w-auto md:max-w-none snap-start text-left bg-[#FAFAFA] md:bg-white rounded-2xl border border-black/[0.08] overflow-hidden flex flex-col hover:border-[#0A7E54]/40 hover:shadow-md md:hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A7E54]"
+                className="shrink-0 w-[72vw] max-w-[272px] sm:w-[44vw] sm:max-w-[290px] md:w-auto md:max-w-none snap-start text-left bg-[#FAFAFA] md:bg-white rounded-2xl border border-black/[0.08] overflow-hidden flex flex-col hover:border-[#0A7E54]/40 hover:shadow-md md:hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A7E54]"
               >
-                {/* 16:10 Thumbnail Image */}
-                <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#EEF3F0] shrink-0">
+                {/* 4:3 Thumbnail Image */}
+                <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#EEF3F0] shrink-0">
                   {hasValidImage ? (
                     <img
                       src={getFreshImageUrl(post.image!)}
@@ -112,15 +112,13 @@ const HomeFeaturedReviews: React.FC<Props> = ({
                     </p>
                   )}
 
-                  <h3 className="text-[14px] sm:text-[15px] font-bold tracking-tight text-gray-900 leading-snug line-clamp-2 group-hover:text-[#0A7E54] transition-colors">
+                  <h3 className="text-[14px] sm:text-[15px] font-bold tracking-tight text-gray-900 leading-snug line-clamp-2 min-h-[2.6em] group-hover:text-[#0A7E54] transition-colors">
                     {post.title}
                   </h3>
 
-                  {post.content && (
-                    <p className="text-xs text-[#5A5A60] line-clamp-2 leading-relaxed mt-1.5 mb-3 font-normal flex-1">
-                      {post.content}
-                    </p>
-                  )}
+                  <p className="text-xs text-[#5A5A60] line-clamp-2 leading-relaxed min-h-[2.9em] mt-1.5 mb-3 font-normal">
+                    {post.content || ''}
+                  </p>
 
                   {/* Footer Meta */}
                   <div className="mt-auto pt-2.5 border-t border-black/[0.06] flex items-center justify-between gap-2 text-[11px] text-[#5A5A60] w-full">

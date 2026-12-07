@@ -142,25 +142,19 @@ const CategoryPage: React.FC<Props> = ({
     };
   }, [selectedDetail, showDiscountPopup]);
 
-  const publicProducts = useMemo(() => {
-    return products.filter(
-      (p) => !/for\s*men/i.test(`${p.title || ''} ${p.description || ''} ${p.location || ''} ${p.type || ''}`)
-    );
-  }, [products]);
-
   const regionOptions = useMemo(() => {
     const uniqueRegions = Array.from(
       new Set(
-        publicProducts
+        products
           .map((p) => (p.location || '').trim())
           .filter((loc) => loc.length > 0)
       )
     );
     return ['전체', ...uniqueRegions];
-  }, [publicProducts]);
+  }, [products]);
 
   const filteredProducts = useMemo(() => {
-    return publicProducts.filter((p) => {
+    return products.filter((p) => {
       if (selectedDuration !== '전체') {
         if (normalizeDuration(p.duration) !== normalizeDuration(selectedDuration)) {
           return false;
@@ -178,7 +172,7 @@ const CategoryPage: React.FC<Props> = ({
       }
       return true;
     });
-  }, [publicProducts, isRecommendedCategory, selectedDuration, selectedRegion, selectedType]);
+  }, [products, isRecommendedCategory, selectedDuration, selectedRegion, selectedType]);
 
   const hasActiveFilters =
     selectedDuration !== '전체' ||
