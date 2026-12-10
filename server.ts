@@ -9,6 +9,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import fs from 'fs';
 import multer from 'multer';
 import { handleQuotationSubmission } from './server/quotationNotificationService';
+import { recordRealVisitorVisit, fetchDailyVisitorLogsAuthorized } from './server/visitorTrackerService';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -130,6 +131,57 @@ app.post('/api/quotations/submit', async (req: Request, res: Response) => {
     res.status(status).json({
       success: false,
       error: err?.message || '견적서 PDF 전송 중 오류가 발생했습니다.',
+    });
+  }
+});
+
+// Real Visitor IP & Country Tracking (Bot/Crawler/Datacenter IP filtered, KST midnight reset)
+app.post('/api/visitors/record', async (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const visitorId = typeof body.visitorId === 'string' ? body.visitorId : '';
+    const result = await recordRealVisitorVisit({
+      headers: req.headers,
+      remoteAddress: req.socket?.remoteAddress,
+      visitorId,
+    });
+    res.json(result);
+  } catch (err: any) {
+    console.warn('Visitor record error:', err);
+    res.status(500).json({
+      success: false,
+      recorded: false,
+      error: '방문자 접속 기록 중 오류가 발생했습니다.',
+    });
+  }
+});
+
+// Admin-only Daily Visitor IP & Country Logs
+app.get('/api/visitors/daily', async (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  // Override global cors() wildcard on authenticated IP log endpoint
+  res.removeHeader('Access-Control-Allow-Origin');
+  try {
+    const result = await fetchDailyVisitorLogsAuthorized({
+      headers: req.headers,
+      remoteAddress: req.socket?.remoteAddress,
+    });
+    res.status(result.statusCode).json({
+      success: result.success,
+      visitDate: result.visitDate,
+      currentAdminIp: result.currentAdminIp,
+      logs: result.logs,
+      source: result.source,
+      requiresAdminAuth: result.requiresAdminAuth,
+      error: result.error,
+    });
+  } catch (err: any) {
+    console.warn('Daily visitor logs fetch error:', err);
+    res.status(500).json({
+      success: false,
+      logs: [],
+      error: '일일 방문자 IP/국가 내역을 불러오는 중 오류가 발생했습니다.',
     });
   }
 });

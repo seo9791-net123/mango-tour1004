@@ -26,6 +26,7 @@ import { appAlert, appConfirm, appPrompt } from '../services/dialogService';
 import { getTravelDays, getItemPricingType, calculateCostItemTotal } from '../utils/costBreakdownUtils';
 import RecommendedDiscountModal, { RecommendedDiscountCard } from './RecommendedDiscountModal';
 import AdminProductEditorModal from './AdminProductEditorModal';
+import AdminVisitorLogsPage from './AdminVisitorLogsPage';
 import RichTextEditor from './RichTextEditor';
 import { stripHtmlToPlainText } from '../utils/richTextUtils';
 
@@ -109,7 +110,14 @@ const AdminDashboard: React.FC<Props> = ({
   onRequestAdminReauth,
   setCurrentPage
 }) => {
-  const [activeTab, setActiveTab] = useState<'users' | 'hero' | 'products' | 'planner' | 'pages' | 'posts' | 'notices' | 'menu' | 'popup' | 'discountPopup'>('users');
+  const [activeTab, setActiveTab] = useState<'users' | 'hero' | 'products' | 'planner' | 'pages' | 'posts' | 'notices' | 'menu' | 'popup' | 'discountPopup' | 'visitors'>('users');
+  const [lastNonVisitorTab, setLastNonVisitorTab] = useState<'users' | 'hero' | 'products' | 'planner' | 'pages' | 'posts' | 'notices' | 'menu' | 'popup' | 'discountPopup'>('users');
+  const openVisitorLogsPage = () => {
+    if (activeTab !== 'visitors') {
+      setLastNonVisitorTab(activeTab);
+    }
+    setActiveTab('visitors');
+  };
   const [noticeFormOpen, setNoticeFormOpen] = useState(false);
   const [editingNoticeId, setEditingNoticeId] = useState<string | null>(null);
   const [noticeTitle, setNoticeTitle] = useState('');
@@ -1933,6 +1941,81 @@ END; $$;
 GRANT EXECUTE ON FUNCTION public.record_site_visit(TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_visitor_stats(TEXT) TO anon, authenticated;
 
+CREATE TABLE IF NOT EXISTS public.site_visitor_daily_logs (
+  visit_date DATE NOT NULL,
+  ip_address TEXT NOT NULL,
+  country_code TEXT DEFAULT 'UNKNOWN',
+  country_name TEXT DEFAULT '알 수 없음',
+  region TEXT DEFAULT '',
+  city TEXT DEFAULT '',
+  isp TEXT DEFAULT '',
+  device_type TEXT DEFAULT 'PC',
+  browser_name TEXT DEFAULT '',
+  visitor_id TEXT DEFAULT '',
+  visit_count INTEGER NOT NULL DEFAULT 1,
+  first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (visit_date, ip_address)
+);
+CREATE INDEX IF NOT EXISTS idx_site_visitor_daily_logs_date_last_seen ON public.site_visitor_daily_logs (visit_date, last_seen_at DESC);
+ALTER TABLE public.site_visitor_daily_logs ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Admin read site_visitor_daily_logs" ON public.site_visitor_daily_logs;
+DROP POLICY IF EXISTS "Admin delete site_visitor_daily_logs" ON public.site_visitor_daily_logs;
+CREATE POLICY "Admin read site_visitor_daily_logs" ON public.site_visitor_daily_logs FOR SELECT USING (public.is_mango_admin());
+CREATE POLICY "Admin delete site_visitor_daily_logs" ON public.site_visitor_daily_logs FOR DELETE USING (public.is_mango_admin());
+
+CREATE OR REPLACE FUNCTION public.record_daily_visitor_log(p_visit_date TEXT, p_ip_address TEXT, p_country_code TEXT DEFAULT 'UNKNOWN', p_country_name TEXT DEFAULT '알 수 없음', p_region TEXT DEFAULT '', p_city TEXT DEFAULT '', p_isp TEXT DEFAULT '', p_device_type TEXT DEFAULT 'PC', p_browser_name TEXT DEFAULT '', p_visitor_id TEXT DEFAULT '')
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_kst_today DATE := (NOW() AT TIME ZONE 'Asia/Seoul')::date;
+  v_date DATE := v_kst_today;
+  v_ip TEXT := left(trim(COALESCE(p_ip_address, '')), 64);
+  v_country_code TEXT := upper(left(trim(COALESCE(p_country_code, 'UNKNOWN')), 16));
+  v_country_name TEXT := left(trim(COALESCE(p_country_name, '알 수 없음')), 80);
+  v_region TEXT := left(trim(COALESCE(p_region, '')), 100);
+  v_city TEXT := left(trim(COALESCE(p_city, '')), 100);
+  v_isp TEXT := left(trim(COALESCE(p_isp, '')), 140);
+  v_device TEXT := left(trim(COALESCE(p_device_type, 'PC')), 40);
+  v_browser TEXT := left(trim(COALESCE(p_browser_name, '')), 60);
+  v_visitor_id TEXT := left(trim(COALESCE(p_visitor_id, '')), 128);
+BEGIN
+  IF length(v_ip) < 3 THEN RETURN jsonb_build_object('success', false, 'reason', 'INVALID_IP'); END IF;
+  IF p_visit_date IS NOT NULL AND p_visit_date ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN
+    v_date := p_visit_date::date;
+    IF v_date < (v_kst_today - 1) OR v_date > (v_kst_today + 1) THEN v_date := v_kst_today; END IF;
+  END IF;
+  DELETE FROM public.site_visitor_daily_logs WHERE visit_date < v_kst_today;
+  INSERT INTO public.site_visitor_daily_logs (visit_date, ip_address, country_code, country_name, region, city, isp, device_type, browser_name, visitor_id, visit_count, first_seen_at, last_seen_at)
+  VALUES (v_date, v_ip, CASE WHEN v_country_code = '' THEN 'UNKNOWN' ELSE v_country_code END, CASE WHEN v_country_name = '' THEN '알 수 없음' ELSE v_country_name END, v_region, v_city, v_isp, CASE WHEN v_device = '' THEN 'PC' ELSE v_device END, v_browser, v_visitor_id, 1, NOW(), NOW())
+  ON CONFLICT (visit_date, ip_address) DO UPDATE SET
+    visit_count = public.site_visitor_daily_logs.visit_count + 1,
+    last_seen_at = NOW(),
+    country_code = CASE WHEN EXCLUDED.country_code NOT IN ('', 'UNKNOWN') THEN EXCLUDED.country_code ELSE public.site_visitor_daily_logs.country_code END,
+    country_name = CASE WHEN EXCLUDED.country_name NOT IN ('', '알 수 없음') THEN EXCLUDED.country_name ELSE public.site_visitor_daily_logs.country_name END,
+    region = CASE WHEN EXCLUDED.region <> '' THEN EXCLUDED.region ELSE public.site_visitor_daily_logs.region END,
+    city = CASE WHEN EXCLUDED.city <> '' THEN EXCLUDED.city ELSE public.site_visitor_daily_logs.city END,
+    isp = CASE WHEN EXCLUDED.isp <> '' THEN EXCLUDED.isp ELSE public.site_visitor_daily_logs.isp END,
+    device_type = CASE WHEN EXCLUDED.device_type <> '' THEN EXCLUDED.device_type ELSE public.site_visitor_daily_logs.device_type END,
+    browser_name = CASE WHEN EXCLUDED.browser_name <> '' THEN EXCLUDED.browser_name ELSE public.site_visitor_daily_logs.browser_name END,
+    visitor_id = CASE WHEN EXCLUDED.visitor_id <> '' THEN EXCLUDED.visitor_id ELSE public.site_visitor_daily_logs.visitor_id END;
+  RETURN jsonb_build_object('success', true, 'visitDate', to_char(v_date, 'YYYY-MM-DD'));
+END; $$;
+
+CREATE OR REPLACE FUNCTION public.get_daily_visitor_logs(p_today TEXT DEFAULT NULL)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_kst_today DATE := (NOW() AT TIME ZONE 'Asia/Seoul')::date; v_today DATE; v_logs JSONB;
+BEGIN
+  IF NOT public.is_mango_admin() THEN RAISE EXCEPTION 'Admin authentication required' USING ERRCODE = '42501'; END IF;
+  v_today := CASE WHEN p_today IS NOT NULL AND p_today ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN p_today::date ELSE v_kst_today END;
+  DELETE FROM public.site_visitor_daily_logs WHERE visit_date < v_kst_today;
+  SELECT COALESCE(jsonb_agg(jsonb_build_object('visitDate', to_char(l.visit_date, 'YYYY-MM-DD'), 'ip', l.ip_address, 'countryCode', l.country_code, 'countryName', l.country_name, 'region', l.region, 'city', l.city, 'isp', l.isp, 'deviceType', l.device_type, 'browserName', l.browser_name, 'visitorId', l.visitor_id, 'visitCount', l.visit_count, 'firstSeenAt', l.first_seen_at, 'lastSeenAt', l.last_seen_at) ORDER BY l.last_seen_at DESC), '[]'::jsonb)
+  INTO v_logs FROM public.site_visitor_daily_logs l WHERE l.visit_date = v_today;
+  RETURN jsonb_build_object('visitDate', to_char(v_today, 'YYYY-MM-DD'), 'logs', COALESCE(v_logs, '[]'::jsonb));
+END; $$;
+
+GRANT EXECUTE ON FUNCTION public.record_daily_visitor_log(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_daily_visitor_logs(TEXT) TO anon, authenticated;
+
 DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.chat_messages; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
@@ -2763,7 +2846,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
               실제 방문자 기준 (1일 1인/기기 중복·봇 제외)
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {visitorStats?.requiresAdminAuth && onRequestAdminReauth && (
               <button
                 type="button"
@@ -2773,6 +2856,18 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                 🔑 재인증 후 조회
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => (activeTab === 'visitors' ? setActiveTab(lastNonVisitorTab) : openVisitorLogsPage())}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition flex items-center gap-1 cursor-pointer ${
+                activeTab === 'visitors'
+                  ? 'bg-emerald-700 text-white hover:bg-emerald-800'
+                  : 'bg-emerald-50 hover:bg-emerald-100 text-deepgreen border border-emerald-200'
+              }`}
+            >
+              <span>🌍</span>
+              <span>{activeTab === 'visitors' ? '관리 탭으로' : '접속 국가 · IP 보기'}</span>
+            </button>
             <button
               type="button"
               disabled={isLoadingVisitorStats}
@@ -2786,26 +2881,37 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-          <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-3 sm:p-3.5 flex flex-col justify-between">
+          <button
+            type="button"
+            onClick={openVisitorLogsPage}
+            className={`text-left rounded-xl bg-emerald-50/70 hover:bg-emerald-100/70 border p-3 sm:p-3.5 flex flex-col justify-between transition cursor-pointer group ${
+              activeTab === 'visitors' ? 'border-deepgreen ring-2 ring-emerald-500/20' : 'border-emerald-200/80'
+            }`}
+          >
             <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-bold text-emerald-900">
               <span>일일 방문자 수</span>
               <span className="text-[10px] sm:text-[11px] text-emerald-700 font-semibold">
                 {visitorStats?.todayDate || getKstDateString()}
               </span>
             </div>
-            <div className="mt-1.5 flex items-baseline gap-1">
-              <span className="text-xl sm:text-2xl font-black text-deepgreen tabular-nums">
-                {visitorStats?.requiresAdminAuth
-                  ? '-'
-                  : isLoadingVisitorStats && !visitorStats
-                    ? '...'
-                    : (visitorStats?.todayVisitors ?? 0).toLocaleString()}
+            <div className="mt-1.5 flex items-baseline justify-between gap-2">
+              <div className="flex items-baseline gap-1">
+                <span className="text-xl sm:text-2xl font-black text-deepgreen tabular-nums">
+                  {visitorStats?.requiresAdminAuth
+                    ? '-'
+                    : isLoadingVisitorStats && !visitorStats
+                      ? '...'
+                      : (visitorStats?.todayVisitors ?? 0).toLocaleString()}
+                </span>
+                {!visitorStats?.requiresAdminAuth && (
+                  <span className="text-xs sm:text-sm font-bold text-emerald-800">명</span>
+                )}
+              </div>
+              <span className="text-[10px] sm:text-[11px] font-bold text-deepgreen group-hover:underline whitespace-nowrap">
+                국가·IP 보기 →
               </span>
-              {!visitorStats?.requiresAdminAuth && (
-                <span className="text-xs sm:text-sm font-bold text-emerald-800">명</span>
-              )}
             </div>
-          </div>
+          </button>
 
           <div className="rounded-xl bg-slate-50 border border-slate-200/90 p-3 sm:p-3.5 flex flex-col justify-between">
             <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-bold text-slate-800">
@@ -2873,6 +2979,15 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
       </div>
 
       <div className="bg-white shadow-xl border-y sm:border border-gray-100 min-h-[600px] px-0 py-3 sm:p-6 md:p-8 rounded-none sm:rounded-3xl">
+        {/* Daily Visitor Country & IP Analytics Page */}
+        {activeTab === 'visitors' && (
+          <AdminVisitorLogsPage
+            onBack={() => setActiveTab(lastNonVisitorTab)}
+            onRequestAdminReauth={onRequestAdminReauth}
+            onLogsRefreshed={() => void loadVisitorStats()}
+          />
+        )}
+
         {/* Hero Slide */}
         {activeTab === 'hero' && (
            <div className="animate-fade-in-up px-2.5 sm:px-0 space-y-5">

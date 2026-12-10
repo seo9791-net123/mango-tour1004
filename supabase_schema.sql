@@ -544,6 +544,193 @@ $$;
 GRANT EXECUTE ON FUNCTION public.record_site_visit(TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_visitor_stats(TEXT) TO anon, authenticated;
 
+-- 7) 일일 실제 방문자 국가 · IP 상세 로그 (봇 제외, KST 00:00 자동 초기화)
+CREATE TABLE IF NOT EXISTS public.site_visitor_daily_logs (
+  visit_date DATE NOT NULL,
+  ip_address TEXT NOT NULL,
+  country_code TEXT DEFAULT 'UNKNOWN',
+  country_name TEXT DEFAULT '알 수 없음',
+  region TEXT DEFAULT '',
+  city TEXT DEFAULT '',
+  isp TEXT DEFAULT '',
+  device_type TEXT DEFAULT 'PC',
+  browser_name TEXT DEFAULT '',
+  visitor_id TEXT DEFAULT '',
+  visit_count INTEGER NOT NULL DEFAULT 1,
+  first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (visit_date, ip_address)
+);
+CREATE INDEX IF NOT EXISTS idx_site_visitor_daily_logs_date_last_seen
+  ON public.site_visitor_daily_logs (visit_date, last_seen_at DESC);
+
+ALTER TABLE public.site_visitor_daily_logs ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Admin read site_visitor_daily_logs" ON public.site_visitor_daily_logs;
+DROP POLICY IF EXISTS "Admin delete site_visitor_daily_logs" ON public.site_visitor_daily_logs;
+CREATE POLICY "Admin read site_visitor_daily_logs"
+  ON public.site_visitor_daily_logs FOR SELECT
+  USING (public.is_mango_admin());
+CREATE POLICY "Admin delete site_visitor_daily_logs"
+  ON public.site_visitor_daily_logs FOR DELETE
+  USING (public.is_mango_admin());
+
+CREATE OR REPLACE FUNCTION public.record_daily_visitor_log(
+  p_visit_date TEXT,
+  p_ip_address TEXT,
+  p_country_code TEXT DEFAULT 'UNKNOWN',
+  p_country_name TEXT DEFAULT '알 수 없음',
+  p_region TEXT DEFAULT '',
+  p_city TEXT DEFAULT '',
+  p_isp TEXT DEFAULT '',
+  p_device_type TEXT DEFAULT 'PC',
+  p_browser_name TEXT DEFAULT '',
+  p_visitor_id TEXT DEFAULT ''
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_kst_today DATE := (NOW() AT TIME ZONE 'Asia/Seoul')::date;
+  v_date DATE := v_kst_today;
+  v_ip TEXT := left(trim(COALESCE(p_ip_address, '')), 64);
+  v_country_code TEXT := upper(left(trim(COALESCE(p_country_code, 'UNKNOWN')), 16));
+  v_country_name TEXT := left(trim(COALESCE(p_country_name, '알 수 없음')), 80);
+  v_region TEXT := left(trim(COALESCE(p_region, '')), 100);
+  v_city TEXT := left(trim(COALESCE(p_city, '')), 100);
+  v_isp TEXT := left(trim(COALESCE(p_isp, '')), 140);
+  v_device TEXT := left(trim(COALESCE(p_device_type, 'PC')), 40);
+  v_browser TEXT := left(trim(COALESCE(p_browser_name, '')), 60);
+  v_visitor_id TEXT := left(trim(COALESCE(p_visitor_id, '')), 128);
+BEGIN
+  IF length(v_ip) < 3 THEN
+    RETURN jsonb_build_object('success', false, 'reason', 'INVALID_IP');
+  END IF;
+
+  IF p_visit_date IS NOT NULL AND p_visit_date ~ '^\d{4}-\d{2}-\d{2}$' THEN
+    v_date := p_visit_date::date;
+    IF v_date < (v_kst_today - 1) OR v_date > (v_kst_today + 1) THEN
+      v_date := v_kst_today;
+    END IF;
+  END IF;
+
+  -- 하루가 지나면 이전 날짜의 IP/국가 기록 자동 초기화
+  DELETE FROM public.site_visitor_daily_logs
+  WHERE visit_date < v_kst_today;
+
+  INSERT INTO public.site_visitor_daily_logs (
+    visit_date,
+    ip_address,
+    country_code,
+    country_name,
+    region,
+    city,
+    isp,
+    device_type,
+    browser_name,
+    visitor_id,
+    visit_count,
+    first_seen_at,
+    last_seen_at
+  )
+  VALUES (
+    v_date,
+    v_ip,
+    CASE WHEN v_country_code = '' THEN 'UNKNOWN' ELSE v_country_code END,
+    CASE WHEN v_country_name = '' THEN '알 수 없음' ELSE v_country_name END,
+    v_region,
+    v_city,
+    v_isp,
+    CASE WHEN v_device = '' THEN 'PC' ELSE v_device END,
+    v_browser,
+    v_visitor_id,
+    1,
+    NOW(),
+    NOW()
+  )
+  ON CONFLICT (visit_date, ip_address) DO UPDATE SET
+    visit_count = public.site_visitor_daily_logs.visit_count + 1,
+    last_seen_at = NOW(),
+    country_code = CASE
+      WHEN EXCLUDED.country_code NOT IN ('', 'UNKNOWN') THEN EXCLUDED.country_code
+      ELSE public.site_visitor_daily_logs.country_code
+    END,
+    country_name = CASE
+      WHEN EXCLUDED.country_name NOT IN ('', '알 수 없음') THEN EXCLUDED.country_name
+      ELSE public.site_visitor_daily_logs.country_name
+    END,
+    region = CASE WHEN EXCLUDED.region <> '' THEN EXCLUDED.region ELSE public.site_visitor_daily_logs.region END,
+    city = CASE WHEN EXCLUDED.city <> '' THEN EXCLUDED.city ELSE public.site_visitor_daily_logs.city END,
+    isp = CASE WHEN EXCLUDED.isp <> '' THEN EXCLUDED.isp ELSE public.site_visitor_daily_logs.isp END,
+    device_type = CASE WHEN EXCLUDED.device_type <> '' THEN EXCLUDED.device_type ELSE public.site_visitor_daily_logs.device_type END,
+    browser_name = CASE WHEN EXCLUDED.browser_name <> '' THEN EXCLUDED.browser_name ELSE public.site_visitor_daily_logs.browser_name END,
+    visitor_id = CASE WHEN EXCLUDED.visitor_id <> '' THEN EXCLUDED.visitor_id ELSE public.site_visitor_daily_logs.visitor_id END;
+
+  RETURN jsonb_build_object('success', true, 'visitDate', to_char(v_date, 'YYYY-MM-DD'));
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_daily_visitor_logs(p_today TEXT DEFAULT NULL)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_kst_today DATE := (NOW() AT TIME ZONE 'Asia/Seoul')::date;
+  v_today DATE;
+  v_logs JSONB;
+BEGIN
+  IF NOT public.is_mango_admin() THEN
+    RAISE EXCEPTION 'Admin authentication required' USING ERRCODE = '42501';
+  END IF;
+
+  v_today := CASE
+    WHEN p_today IS NOT NULL AND p_today ~ '^\d{4}-\d{2}-\d{2}$' THEN p_today::date
+    ELSE v_kst_today
+  END;
+
+  -- 하루가 지난 이전 날짜 기록은 자동 삭제 (매일 초기화)
+  DELETE FROM public.site_visitor_daily_logs
+  WHERE visit_date < v_kst_today;
+
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'visitDate', to_char(l.visit_date, 'YYYY-MM-DD'),
+        'ip', l.ip_address,
+        'countryCode', l.country_code,
+        'countryName', l.country_name,
+        'region', l.region,
+        'city', l.city,
+        'isp', l.isp,
+        'deviceType', l.device_type,
+        'browserName', l.browser_name,
+        'visitorId', l.visitor_id,
+        'visitCount', l.visit_count,
+        'firstSeenAt', l.first_seen_at,
+        'lastSeenAt', l.last_seen_at
+      )
+      ORDER BY l.last_seen_at DESC
+    ),
+    '[]'::jsonb
+  )
+  INTO v_logs
+  FROM public.site_visitor_daily_logs l
+  WHERE l.visit_date = v_today;
+
+  RETURN jsonb_build_object(
+    'visitDate', to_char(v_today, 'YYYY-MM-DD'),
+    'logs', COALESCE(v_logs, '[]'::jsonb)
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.record_daily_visitor_log(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_daily_visitor_logs(TEXT) TO anon, authenticated;
+
 -- 실시간 채팅 및 회원 목록 실시간 동기화를 위해 Realtime Publication에 테이블 추가
 DO $$
 BEGIN

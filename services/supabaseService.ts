@@ -220,9 +220,140 @@ export interface VisitorStats {
   errorMessage?: string;
 }
 
+export interface DailyVisitorLog {
+  visitDate: string;
+  ip: string;
+  countryCode: string;
+  countryName: string;
+  region: string;
+  city: string;
+  isp: string;
+  deviceType: string;
+  browserName: string;
+  visitorId?: string;
+  visitCount: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
+
+export interface DailyVisitorLogsResponse {
+  visitDate: string;
+  currentAdminIp?: string;
+  logs: DailyVisitorLog[];
+  source: 'supabase' | 'supabase-fallback' | 'server-memory' | 'local';
+  requiresAdminAuth?: boolean;
+  errorMessage?: string;
+}
+
 const VISITOR_UID_KEY = 'mango_visitor_uid_v1';
 const VISITOR_RECORDED_DATE_KEY = 'mango_visit_recorded_date_v1';
+const VISITOR_SESSION_PING_KEY = 'mango_visit_session_ping_v1';
 const LOCAL_VISITOR_STATS_KEY = 'mango_local_visitor_stats_v1';
+const LOCAL_DAILY_VISITOR_LOGS_KEY = 'mango_local_daily_visitor_logs_v1';
+
+const saveLocalDailyVisitorLog = (today: string, visitor: {
+  ip: string;
+  countryCode: string;
+  countryName: string;
+  region: string;
+  city: string;
+  isp: string;
+  deviceType: string;
+  browserName: string;
+  visitorId?: string;
+}): void => {
+  try {
+    const raw = localStorage.getItem(LOCAL_DAILY_VISITOR_LOGS_KEY);
+    let parsed: { date?: string; logs?: DailyVisitorLog[] } = {};
+    if (raw) {
+      try {
+        parsed = JSON.parse(raw) || {};
+      } catch {
+        parsed = {};
+      }
+    }
+    const existingLogs = parsed.date === today && Array.isArray(parsed.logs) ? parsed.logs : [];
+    const nowIso = new Date().toISOString();
+    const idx = existingLogs.findIndex(item => item.ip === visitor.ip);
+    const nextLogs = [...existingLogs];
+    if (idx >= 0) {
+      const prev = nextLogs[idx];
+      nextLogs[idx] = {
+        ...prev,
+        ...visitor,
+        visitDate: today,
+        visitCount: (Number(prev.visitCount) || 1) + 1,
+        lastSeenAt: nowIso,
+      };
+    } else {
+      nextLogs.unshift({
+        visitDate: today,
+        ...visitor,
+        visitCount: 1,
+        firstSeenAt: nowIso,
+        lastSeenAt: nowIso,
+      });
+    }
+    localStorage.setItem(LOCAL_DAILY_VISITOR_LOGS_KEY, JSON.stringify({ date: today, logs: nextLogs }));
+  } catch {
+    // ignore storage failures
+  }
+};
+
+const readLocalDailyVisitorLogs = (today: string): DailyVisitorLog[] => {
+  try {
+    const raw = localStorage.getItem(LOCAL_DAILY_VISITOR_LOGS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.date !== today || !Array.isArray(parsed.logs)) {
+      localStorage.removeItem(LOCAL_DAILY_VISITOR_LOGS_KEY);
+      return [];
+    }
+    return parsed.logs as DailyVisitorLog[];
+  } catch {
+    return [];
+  }
+};
+
+const mergeVisitorLogsByIp = (lists: DailyVisitorLog[][]): DailyVisitorLog[] => {
+  const byIp = new Map<string, DailyVisitorLog>();
+  for (const list of lists) {
+    for (const item of list) {
+      if (!item?.ip) continue;
+      const prev = byIp.get(item.ip);
+      if (!prev) {
+        byIp.set(item.ip, { ...item });
+      } else {
+        byIp.set(item.ip, {
+          visitDate: item.visitDate || prev.visitDate,
+          ip: item.ip,
+          countryCode: item.countryCode && item.countryCode !== 'UNKNOWN' ? item.countryCode : prev.countryCode,
+          countryName: item.countryName && item.countryName !== '알 수 없음' ? item.countryName : prev.countryName,
+          region: item.region || prev.region,
+          city: item.city || prev.city,
+          isp: item.isp || prev.isp,
+          deviceType: item.deviceType || prev.deviceType,
+          browserName: item.browserName || prev.browserName,
+          visitorId: item.visitorId || prev.visitorId,
+          visitCount: Math.max(Number(prev.visitCount) || 1, Number(item.visitCount) || 1),
+          firstSeenAt:
+            prev.firstSeenAt && item.firstSeenAt
+              ? prev.firstSeenAt < item.firstSeenAt
+                ? prev.firstSeenAt
+                : item.firstSeenAt
+              : prev.firstSeenAt || item.firstSeenAt,
+          lastSeenAt:
+            prev.lastSeenAt && item.lastSeenAt
+              ? prev.lastSeenAt > item.lastSeenAt
+                ? prev.lastSeenAt
+                : item.lastSeenAt
+              : item.lastSeenAt || prev.lastSeenAt,
+        });
+      }
+    }
+  }
+  return Array.from(byIp.values()).sort((a, b) => (b.lastSeenAt || '').localeCompare(a.lastSeenAt || ''));
+};
 
 export const getKstDateString = (date: Date = new Date()): string => {
   try {
@@ -1717,7 +1848,7 @@ export const supabaseService = {
   },
 
   /**
-   * 실제 방문자 1일 1회 집계 기록 (봇/크롤러 및 중복 새로고침 제외, KST 날짜 기준)
+   * 실제 방문자 1일 1회 집계 기록 + 실제 접속 IP/국가 기록 (봇/크롤러 및 중복 새로고침 제외, KST 날짜 기준)
    */
   async recordDailyVisit(): Promise<{
     recorded: boolean;
@@ -1730,12 +1861,17 @@ export const supabaseService = {
     }
 
     const today = getKstDateString();
+    let alreadyCountedToday = false;
+    let alreadyPingedSession = false;
     try {
-      if (localStorage.getItem(VISITOR_RECORDED_DATE_KEY) === today) {
-        return { recorded: false, alreadyCounted: true };
-      }
+      alreadyCountedToday = localStorage.getItem(VISITOR_RECORDED_DATE_KEY) === today;
+      alreadyPingedSession = sessionStorage.getItem(VISITOR_SESSION_PING_KEY) === today;
     } catch {
-      // ignore localStorage read failures
+      // ignore storage read failures
+    }
+
+    if (alreadyCountedToday && alreadyPingedSession) {
+      return { recorded: false, alreadyCounted: true };
     }
 
     if (inFlightVisitPromise && inFlightVisitKey === today) {
@@ -1746,6 +1882,104 @@ export const supabaseService = {
     inFlightVisitPromise = (async () => {
       const visitorId = getOrCreateVisitorUid();
       const supabase = getSupabase();
+
+      // 1단계: 서버(/api/visitors/record)에서 실제 IP/국가 추출 및 봇 IP/UA 필터링 수행
+      let serverCheck: {
+        isBot?: boolean;
+        savedToCloud?: boolean;
+        visitor?: {
+          ip: string;
+          countryCode: string;
+          countryName: string;
+          region: string;
+          city: string;
+          isp: string;
+          deviceType: string;
+          browserName: string;
+        };
+      } | null = null;
+
+      try {
+        const res = await fetch('/api/visitors/record', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ visitorId }),
+        });
+        if (res.ok) {
+          serverCheck = await res.json();
+        }
+      } catch {
+        // API unavailable fallback: continue with count tracking
+      }
+
+      if (serverCheck?.isBot) {
+        return { recorded: false, skipped: true };
+      }
+
+      try {
+        sessionStorage.setItem(VISITOR_SESSION_PING_KEY, today);
+      } catch {}
+
+      // 서버에 Supabase 환경변수가 없어 클라이언트 Supabase(localStorage 설정)로 직접 저장해야 하는 경우
+      if (serverCheck?.visitor && !serverCheck.savedToCloud) {
+        if (supabase && isSupabaseConfigured) {
+          try {
+            const { error: logRpcErr } = await supabase.rpc('record_daily_visitor_log', {
+              p_visit_date: today,
+              p_ip_address: serverCheck.visitor.ip,
+              p_country_code: serverCheck.visitor.countryCode,
+              p_country_name: serverCheck.visitor.countryName,
+              p_region: serverCheck.visitor.region,
+              p_city: serverCheck.visitor.city,
+              p_isp: serverCheck.visitor.isp,
+              p_device_type: serverCheck.visitor.deviceType,
+              p_browser_name: serverCheck.visitor.browserName,
+              p_visitor_id: visitorId,
+            });
+            if (logRpcErr && isMissingRpcError(logRpcErr)) {
+              const nowIso = new Date().toISOString();
+              const dedupKey = `mango_ip_logged_date_v1`;
+              const loggedTag = `${today}::${serverCheck.visitor.ip}`;
+              let alreadyLoggedIpToday = false;
+              try {
+                alreadyLoggedIpToday = localStorage.getItem(dedupKey) === loggedTag;
+              } catch {}
+              if (!alreadyLoggedIpToday) {
+                const { error: fbErr } = await supabase.from('inquiries').insert([
+                  {
+                    data: {
+                      type: '__visitor_ip_log__',
+                      visitDate: today,
+                      ...serverCheck.visitor,
+                      visitorId,
+                      visitCount: 1,
+                      firstSeenAt: nowIso,
+                      lastSeenAt: nowIso,
+                    },
+                    created_at: nowIso,
+                  },
+                ]);
+                if (!fbErr) {
+                  try {
+                    localStorage.setItem(dedupKey, loggedTag);
+                  } catch {}
+                }
+              }
+            }
+          } catch {
+            // ignore client IP log fallback error
+          }
+        } else {
+          saveLocalDailyVisitorLog(today, {
+            ...serverCheck.visitor,
+            visitorId,
+          });
+        }
+      }
+
+      if (alreadyCountedToday) {
+        return { recorded: false, alreadyCounted: true };
+      }
 
       if (!supabase || !isSupabaseConfigured) {
         incrementLocalVisitorCount(today);
@@ -2028,5 +2262,163 @@ export const supabaseService = {
         errorMessage: e?.message || '방문자 통계를 불러오지 못했습니다.',
       };
     }
+  },
+
+  /**
+   * 관리자 대시보드용 오늘(KST) 실제 방문자 국가 · IP 상세 로그 조회
+   * - 봇/크롤러 제외, 매일 00:00(KST) 자동 초기화
+   */
+  async getDailyVisitorLogs(): Promise<DailyVisitorLogsResponse> {
+    const today = getKstDateString();
+    const adminToken = getAdminSessionToken();
+    const supabase = getSupabase();
+
+    if (!adminToken) {
+      return {
+        visitDate: today,
+        logs: [],
+        source: supabase && isSupabaseConfigured ? 'supabase' : 'local',
+        requiresAdminAuth: true,
+        errorMessage: '관리자 인증 후 실제 방문자 국가·IP 내역을 조회할 수 있습니다.',
+      };
+    }
+
+    let serverLogs: DailyVisitorLog[] = [];
+    let currentAdminIp = '';
+    let serverSource: 'supabase' | 'supabase-fallback' | 'memory' | null = null;
+    let serverAuthError = '';
+    let serverRequiresAuth = false;
+
+    try {
+      const res = await fetch('/api/visitors/daily', {
+        method: 'GET',
+        headers: {
+          'x-mango-admin-key': adminToken,
+          Accept: 'application/json',
+        },
+        cache: 'no-store',
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        serverLogs = Array.isArray(json.logs) ? (json.logs as DailyVisitorLog[]) : [];
+        currentAdminIp = typeof json.currentAdminIp === 'string' ? json.currentAdminIp : '';
+        serverSource = json.source === 'supabase' || json.source === 'supabase-fallback' ? json.source : 'memory';
+      } else if (res.status === 401 || json?.requiresAdminAuth) {
+        serverRequiresAuth = true;
+        serverAuthError = String(json?.error || '관리자 인증이 필요합니다.');
+      }
+    } catch {
+      // Server API unreachable - continue with client Supabase / local fallback
+    }
+
+    // 서버에 Supabase 환경변수가 없거나(memory), 클라이언트 localStorage에 Supabase가 설정된 경우 클라우드도 함께 조회/병합
+    let cloudLogs: DailyVisitorLog[] = [];
+    let cloudSource: 'supabase' | 'supabase-fallback' | null = null;
+
+    if (supabase && isSupabaseConfigured && serverSource !== 'supabase') {
+      try {
+        const { data: rpcData, error: rpcError } = await supabase.rpc('get_daily_visitor_logs', {
+          p_today: today,
+        });
+
+        if (!rpcError && rpcData) {
+          cloudLogs = Array.isArray(rpcData.logs) ? (rpcData.logs as DailyVisitorLog[]) : [];
+          cloudSource = 'supabase';
+        } else if (rpcError && !isMissingRpcError(rpcError)) {
+          const code = String(rpcError.code || '');
+          const msg = String(rpcError.message || '');
+          if (code === '42501' || msg.toLowerCase().includes('admin authentication')) {
+            return {
+              visitDate: today,
+              currentAdminIp,
+              logs: [],
+              source: 'supabase',
+              requiresAdminAuth: true,
+              errorMessage: '관리자 재인증 후 실제 방문자 국가·IP 내역을 조회할 수 있습니다.',
+            };
+          }
+        } else {
+          // Fallback: read from inquiries (__visitor_ip_log__)
+          const { data: rows, error: rowsErr } = await supabase
+            .from('inquiries')
+            .select('id, data, created_at')
+            .contains('data', { type: '__visitor_ip_log__' })
+            .order('id', { ascending: false })
+            .limit(2000);
+
+          if (rowsErr) {
+            if (String(rowsErr.code || '') === '42501') {
+              return {
+                visitDate: today,
+                currentAdminIp,
+                logs: [],
+                source: 'supabase-fallback',
+                requiresAdminAuth: true,
+                errorMessage: '관리자 재인증 후 실제 방문자 국가·IP 내역을 조회할 수 있습니다.',
+              };
+            }
+          } else if (Array.isArray(rows)) {
+            const expiredIds: number[] = [];
+            for (const row of rows as Array<{ id: number; data?: any; created_at?: string }>) {
+              const d = row?.data || {};
+              const rowDate = typeof d.visitDate === 'string' ? d.visitDate : '';
+              if (rowDate && rowDate < today) {
+                expiredIds.push(row.id);
+                continue;
+              }
+              if (rowDate !== today || !d.ip) continue;
+              cloudLogs.push({
+                visitDate: today,
+                ip: String(d.ip),
+                countryCode: String(d.countryCode || 'UNKNOWN'),
+                countryName: String(d.countryName || '알 수 없음'),
+                region: String(d.region || ''),
+                city: String(d.city || ''),
+                isp: String(d.isp || ''),
+                deviceType: String(d.deviceType || 'PC'),
+                browserName: String(d.browserName || ''),
+                visitorId: typeof d.visitorId === 'string' ? d.visitorId : '',
+                visitCount: Number(d.visitCount) || 1,
+                firstSeenAt: String(d.firstSeenAt || row.created_at || new Date().toISOString()),
+                lastSeenAt: String(d.lastSeenAt || row.created_at || new Date().toISOString()),
+              });
+            }
+            if (expiredIds.length > 0) {
+              void supabase.from('inquiries').delete().in('id', expiredIds.slice(0, 200));
+            }
+            cloudSource = 'supabase-fallback';
+          }
+        }
+      } catch (err) {
+        console.warn('getDailyVisitorLogs client Supabase query failed:', err);
+      }
+    }
+
+    if (serverRequiresAuth && !cloudSource) {
+      return {
+        visitDate: today,
+        currentAdminIp,
+        logs: [],
+        source: supabase && isSupabaseConfigured ? 'supabase' : 'server-memory',
+        requiresAdminAuth: true,
+        errorMessage: serverAuthError || '관리자 재인증 후 조회할 수 있습니다.',
+      };
+    }
+
+    const localLogs = !supabase || !isSupabaseConfigured ? readLocalDailyVisitorLogs(today) : [];
+    const merged = mergeVisitorLogsByIp([cloudLogs, serverLogs, localLogs]).filter(
+      (item) => item.visitDate === today
+    );
+
+    const resolvedSource: DailyVisitorLogsResponse['source'] =
+      cloudSource || (serverSource === 'memory' ? 'server-memory' : serverSource) || 'local';
+
+    return {
+      visitDate: today,
+      currentAdminIp,
+      logs: merged,
+      source: resolvedSource,
+    };
   }
 };
+
