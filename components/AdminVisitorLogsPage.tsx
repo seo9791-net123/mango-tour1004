@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
   Clock,
@@ -26,6 +27,7 @@ interface Props {
   onBack: () => void;
   onRequestAdminReauth?: () => void;
   onLogsRefreshed?: () => void;
+  todayVisitorsCount?: number;
 }
 
 const getCountryFlagEmoji = (countryCode?: string): string => {
@@ -77,6 +79,7 @@ const AdminVisitorLogsPage: React.FC<Props> = ({
   onBack,
   onRequestAdminReauth,
   onLogsRefreshed,
+  todayVisitorsCount = 0,
 }) => {
   const [data, setData] = useState<DailyVisitorLogsResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -305,6 +308,37 @@ const AdminVisitorLogsPage: React.FC<Props> = ({
           )}
         </div>
       )}
+
+      {/* Diagnostic Error Warning */}
+      {!data?.requiresAdminAuth && data?.errorMessage && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-bold">방문자 IP 로그 조회 중 확인이 필요한 항목이 있습니다</p>
+            <p className="text-xs text-amber-800 leading-relaxed">{data.errorMessage}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Count vs IP Logs Mismatch Notice */}
+      {!isLoading &&
+        !data?.requiresAdminAuth &&
+        !data?.errorMessage &&
+        logs.length === 0 &&
+        todayVisitorsCount > 0 && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs sm:text-sm text-amber-900 flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-bold">
+                오늘 일일 방문자 수({todayVisitorsCount.toLocaleString()}명)는 집계되었으나, 아직 표시할 IP 로그가 없습니다.
+              </p>
+              <p className="text-xs text-amber-800 leading-relaxed">
+                기능 반영 전에 이미 접속한 방문자는 기존 방문자 수에만 포함되어 IP가 기록되지 않았을 수 있습니다.
+                고객이 새로 접속하거나 페이지를 새로고침하면 이후 접속분부터 국가와 IP가 즉시 기록됩니다.
+              </p>
+            </div>
+          </div>
+        )}
 
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

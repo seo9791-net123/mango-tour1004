@@ -247,7 +247,7 @@ export interface DailyVisitorLogsResponse {
 
 const VISITOR_UID_KEY = 'mango_visitor_uid_v1';
 const VISITOR_RECORDED_DATE_KEY = 'mango_visit_recorded_date_v1';
-const VISITOR_SESSION_PING_KEY = 'mango_visit_session_ping_v1';
+const VISITOR_SESSION_PING_KEY = 'mango_visit_ip_logged_v2';
 const LOCAL_VISITOR_STATS_KEY = 'mango_local_visitor_stats_v1';
 const LOCAL_DAILY_VISITOR_LOGS_KEY = 'mango_local_daily_visitor_logs_v1';
 
@@ -1885,6 +1885,7 @@ export const supabaseService = {
 
       // 1단계: 서버(/api/visitors/record)에서 실제 IP/국가 추출 및 봇 IP/UA 필터링 수행
       let serverCheck: {
+        recorded?: boolean;
         isBot?: boolean;
         savedToCloud?: boolean;
         visitor?: {
@@ -1907,24 +1908,24 @@ export const supabaseService = {
         });
         if (res.ok) {
           serverCheck = await res.json();
+        } else {
+          console.warn('[recordDailyVisit] /api/visitors/record HTTP error:', res.status);
         }
-      } catch {
-        // API unavailable fallback: continue with count tracking
+      } catch (err) {
+        console.warn('[recordDailyVisit] /api/visitors/record fetch failed:', err);
       }
 
       if (serverCheck?.isBot) {
         return { recorded: false, skipped: true };
       }
 
-      try {
-        sessionStorage.setItem(VISITOR_SESSION_PING_KEY, today);
-      } catch {}
+      let clientSavedIp = false;
 
       // 서버에 Supabase 환경변수가 없어 클라이언트 Supabase(localStorage 설정)로 직접 저장해야 하는 경우
       if (serverCheck?.visitor && !serverCheck.savedToCloud) {
         if (supabase && isSupabaseConfigured) {
           try {
-            const { error: logRpcErr } = await supabase.rpc('record_daily_visitor_log', {
+            const { data: logRpcRes, error: logRpcErr } = await supabase.rpc('record_daily_visitor_log', {
               p_visit_date: today,
               p_ip_address: serverCheck.visitor.ip,
               p_country_code: serverCheck.visitor.countryCode,
@@ -1936,15 +1937,19 @@ export const supabaseService = {
               p_browser_name: serverCheck.visitor.browserName,
               p_visitor_id: visitorId,
             });
-            if (logRpcErr && isMissingRpcError(logRpcErr)) {
+            if (!logRpcErr && logRpcRes?.success !== false) {
+              clientSavedIp = true;
+            } else {
               const nowIso = new Date().toISOString();
-              const dedupKey = `mango_ip_logged_date_v1`;
+              const dedupKey = `mango_ip_logged_date_v2`;
               const loggedTag = `${today}::${serverCheck.visitor.ip}`;
               let alreadyLoggedIpToday = false;
               try {
                 alreadyLoggedIpToday = localStorage.getItem(dedupKey) === loggedTag;
               } catch {}
-              if (!alreadyLoggedIpToday) {
+              if (alreadyLoggedIpToday) {
+                clientSavedIp = true;
+              } else {
                 const { error: fbErr } = await supabase.from('inquiries').insert([
                   {
                     data: {
@@ -1960,21 +1965,29 @@ export const supabaseService = {
                   },
                 ]);
                 if (!fbErr) {
+                  clientSavedIp = true;
                   try {
                     localStorage.setItem(dedupKey, loggedTag);
                   } catch {}
                 }
               }
             }
-          } catch {
-            // ignore client IP log fallback error
+          } catch (err) {
+            console.warn('[recordDailyVisit] Client IP log fallback failed:', err);
           }
         } else {
           saveLocalDailyVisitorLog(today, {
             ...serverCheck.visitor,
             visitorId,
           });
+          clientSavedIp = true;
         }
+      }
+
+      if (serverCheck?.recorded && (serverCheck.savedToCloud || clientSavedIp)) {
+        try {
+          sessionStorage.setItem(VISITOR_SESSION_PING_KEY, today);
+        } catch {}
       }
 
       if (alreadyCountedToday) {
@@ -2288,6 +2301,7 @@ export const supabaseService = {
     let serverSource: 'supabase' | 'supabase-fallback' | 'memory' | null = null;
     let serverAuthError = '';
     let serverRequiresAuth = false;
+    let serverHttpError = '';
 
     try {
       const res = await fetch('/api/visitors/daily', {
@@ -2306,14 +2320,17 @@ export const supabaseService = {
       } else if (res.status === 401 || json?.requiresAdminAuth) {
         serverRequiresAuth = true;
         serverAuthError = String(json?.error || '관리자 인증이 필요합니다.');
+      } else {
+        serverHttpError = String(json?.error || `방문자 IP API 응답 오류 (HTTP ${res.status})`);
       }
-    } catch {
-      // Server API unreachable - continue with client Supabase / local fallback
+    } catch (err: any) {
+      serverHttpError = err?.message || '방문자 IP 서버 API에 연결할 수 없습니다.';
     }
 
     // 서버에 Supabase 환경변수가 없거나(memory), 클라이언트 localStorage에 Supabase가 설정된 경우 클라우드도 함께 조회/병합
     let cloudLogs: DailyVisitorLog[] = [];
     let cloudSource: 'supabase' | 'supabase-fallback' | null = null;
+    let cloudErrorMessage = '';
 
     if (supabase && isSupabaseConfigured && serverSource !== 'supabase') {
       try {
@@ -2324,9 +2341,9 @@ export const supabaseService = {
         if (!rpcError && rpcData) {
           cloudLogs = Array.isArray(rpcData.logs) ? (rpcData.logs as DailyVisitorLog[]) : [];
           cloudSource = 'supabase';
-        } else if (rpcError && !isMissingRpcError(rpcError)) {
-          const code = String(rpcError.code || '');
-          const msg = String(rpcError.message || '');
+        } else {
+          const code = String(rpcError?.code || '');
+          const msg = String(rpcError?.message || '');
           if (code === '42501' || msg.toLowerCase().includes('admin authentication')) {
             return {
               visitDate: today,
@@ -2337,12 +2354,12 @@ export const supabaseService = {
               errorMessage: '관리자 재인증 후 실제 방문자 국가·IP 내역을 조회할 수 있습니다.',
             };
           }
-        } else {
-          // Fallback: read from inquiries (__visitor_ip_log__)
+
+          // Fallback: read today's rows from inquiries (__visitor_ip_log__)
           const { data: rows, error: rowsErr } = await supabase
             .from('inquiries')
             .select('id, data, created_at')
-            .contains('data', { type: '__visitor_ip_log__' })
+            .contains('data', { type: '__visitor_ip_log__', visitDate: today })
             .order('id', { ascending: false })
             .limit(2000);
 
@@ -2357,15 +2374,25 @@ export const supabaseService = {
                 errorMessage: '관리자 재인증 후 실제 방문자 국가·IP 내역을 조회할 수 있습니다.',
               };
             }
+            cloudErrorMessage = rowsErr.message || '방문자 IP 조회 중 오류가 발생했습니다.';
           } else if (Array.isArray(rows)) {
-            const expiredIds: number[] = [];
+            if (rows.length === 0 && !serverSource) {
+              const { data: isAdminAllowed } = await supabase.rpc('is_mango_admin');
+              if (isAdminAllowed === false) {
+                return {
+                  visitDate: today,
+                  currentAdminIp,
+                  logs: [],
+                  source: 'supabase-fallback',
+                  requiresAdminAuth: true,
+                  errorMessage: 'Supabase 관리자 인증(set_mango_admin_password)이 현재 비밀번호와 일치하지 않아 방문자 IP 내역을 조회할 수 없습니다.',
+                };
+              }
+            }
+
             for (const row of rows as Array<{ id: number; data?: any; created_at?: string }>) {
               const d = row?.data || {};
               const rowDate = typeof d.visitDate === 'string' ? d.visitDate : '';
-              if (rowDate && rowDate < today) {
-                expiredIds.push(row.id);
-                continue;
-              }
               if (rowDate !== today || !d.ip) continue;
               cloudLogs.push({
                 visitDate: today,
@@ -2383,14 +2410,35 @@ export const supabaseService = {
                 lastSeenAt: String(d.lastSeenAt || row.created_at || new Date().toISOString()),
               });
             }
-            if (expiredIds.length > 0) {
-              void supabase.from('inquiries').delete().in('id', expiredIds.slice(0, 200));
-            }
+
+            // Background cleanup of expired days
+            void (async () => {
+              try {
+                const { data: oldRows } = await supabase
+                  .from('inquiries')
+                  .select('id, data')
+                  .contains('data', { type: '__visitor_ip_log__' })
+                  .order('id', { ascending: true })
+                  .limit(300);
+                if (Array.isArray(oldRows)) {
+                  const expiredIds = oldRows
+                    .filter((orow: any) => typeof orow?.data?.visitDate === 'string' && orow.data.visitDate < today)
+                    .map((orow: any) => orow.id);
+                  if (expiredIds.length > 0) {
+                    await supabase.from('inquiries').delete().in('id', expiredIds);
+                  }
+                }
+              } catch {
+                // ignore cleanup errors
+              }
+            })();
+
             cloudSource = 'supabase-fallback';
           }
         }
-      } catch (err) {
+      } catch (err: any) {
         console.warn('getDailyVisitorLogs client Supabase query failed:', err);
+        cloudErrorMessage = err?.message || 'Supabase 방문자 IP 조회 중 오류가 발생했습니다.';
       }
     }
 
@@ -2418,6 +2466,7 @@ export const supabaseService = {
       currentAdminIp,
       logs: merged,
       source: resolvedSource,
+      errorMessage: merged.length === 0 ? (cloudErrorMessage || (!serverSource && !cloudSource ? serverHttpError : '')) : undefined,
     };
   }
 };

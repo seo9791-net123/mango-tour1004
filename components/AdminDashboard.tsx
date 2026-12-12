@@ -2985,6 +2985,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
             onBack={() => setActiveTab(lastNonVisitorTab)}
             onRequestAdminReauth={onRequestAdminReauth}
             onLogsRefreshed={() => void loadVisitorStats()}
+            todayVisitorsCount={visitorStats?.todayVisitors ?? 0}
           />
         )}
 

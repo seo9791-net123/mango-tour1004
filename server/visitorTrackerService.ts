@@ -299,23 +299,59 @@ const lookupGeoIp = async (ip: string): Promise<GeoIpInfo | null> => {
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     });
-    if (!response.ok) return null;
+    if (response.ok) {
+      const json = (await response.json()) as Record<string, any>;
+      if (json && json.success !== false && json.country_code) {
+        const code = String(json.country_code || '').trim().toUpperCase() || 'UNKNOWN';
+        const info: GeoIpInfo = {
+          countryCode: code,
+          countryName: resolveCountryNameKo(code, typeof json.country === 'string' ? json.country : ''),
+          region: typeof json.region === 'string' ? json.region.trim() : '',
+          city: typeof json.city === 'string' ? json.city.trim() : '',
+          isp: typeof json.connection?.isp === 'string' ? json.connection.isp.trim() : '',
+          org: typeof json.connection?.org === 'string' ? json.connection.org.trim() : '',
+          domain: typeof json.connection?.domain === 'string' ? json.connection.domain.trim() : '',
+          expiresAt: Date.now() + GEO_CACHE_TTL_MS,
+        };
 
-    const json = (await response.json()) as Record<string, any>;
-    if (!json || json.success === false) return null;
+        if (cache.size >= GEO_CACHE_MAX_SIZE) {
+          const oldestKey = cache.keys().next().value;
+          if (oldestKey) cache.delete(oldestKey);
+        }
+        cache.set(ip, info);
+        return info;
+      }
+    }
+  } catch {
+    // fallback below
+  } finally {
+    clearTimeout(timer);
+  }
 
-    const code = String(json.country_code || '').trim().toUpperCase() || 'UNKNOWN';
+  // Secondary GeoIP fallback (get.geojs.io)
+  const fallbackController = new AbortController();
+  const fallbackTimer = setTimeout(() => fallbackController.abort(), 1800);
+  try {
+    const fbRes = await fetch(`https://get.geojs.io/v1/ip/geo/${encodeURIComponent(ip)}.json`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: fallbackController.signal,
+    });
+    if (!fbRes.ok) return null;
+    const fbJson = (await fbRes.json()) as Record<string, any>;
+    const code = String(fbJson?.country_code || '').trim().toUpperCase();
+    if (!code) return null;
+    const orgText = typeof fbJson.organization_name === 'string' ? fbJson.organization_name.trim() : '';
     const info: GeoIpInfo = {
       countryCode: code,
-      countryName: resolveCountryNameKo(code, typeof json.country === 'string' ? json.country : ''),
-      region: typeof json.region === 'string' ? json.region.trim() : '',
-      city: typeof json.city === 'string' ? json.city.trim() : '',
-      isp: typeof json.connection?.isp === 'string' ? json.connection.isp.trim() : '',
-      org: typeof json.connection?.org === 'string' ? json.connection.org.trim() : '',
-      domain: typeof json.connection?.domain === 'string' ? json.connection.domain.trim() : '',
+      countryName: resolveCountryNameKo(code, typeof fbJson.country === 'string' ? fbJson.country : ''),
+      region: typeof fbJson.region === 'string' ? fbJson.region.trim() : '',
+      city: typeof fbJson.city === 'string' ? fbJson.city.trim() : '',
+      isp: orgText,
+      org: orgText,
+      domain: '',
       expiresAt: Date.now() + GEO_CACHE_TTL_MS,
     };
-
     if (cache.size >= GEO_CACHE_MAX_SIZE) {
       const oldestKey = cache.keys().next().value;
       if (oldestKey) cache.delete(oldestKey);
@@ -325,7 +361,7 @@ const lookupGeoIp = async (ip: string): Promise<GeoIpInfo | null> => {
   } catch {
     return null;
   } finally {
-    clearTimeout(timer);
+    clearTimeout(fallbackTimer);
   }
 };
 
@@ -802,11 +838,11 @@ export async function fetchDailyVisitorLogsAuthorized(params: {
         }
       }
 
-      // Fallback: read from inquiries (__visitor_ip_log__) if new SQL hasn't been executed yet
+      // Fallback: read today's rows from inquiries (__visitor_ip_log__) if new SQL hasn't been executed yet
       const { data: rows, error: rowsErr } = await supabase
         .from('inquiries')
         .select('id, data, created_at')
-        .contains('data', { type: '__visitor_ip_log__' })
+        .contains('data', { type: '__visitor_ip_log__', visitDate: today })
         .order('id', { ascending: false })
         .limit(2000);
 
@@ -824,15 +860,27 @@ export async function fetchDailyVisitorLogsAuthorized(params: {
           };
         }
       } else if (Array.isArray(rows)) {
-        const expiredIds: number[] = [];
+        // PostgreSQL RLS SELECT returns 0 rows instead of 42501 when is_mango_admin() is false
+        if (rows.length === 0 && !useServiceKey) {
+          const { data: isAdminAllowed } = await supabase.rpc('is_mango_admin');
+          if (isAdminAllowed === false && !envVerified) {
+            return {
+              statusCode: 401,
+              success: false,
+              visitDate: today,
+              currentAdminIp,
+              logs: [],
+              source: 'supabase-fallback',
+              requiresAdminAuth: true,
+              error: 'Supabase 관리자 인증(set_mango_admin_password)이 환경변수와 일치하지 않아 조회할 수 없습니다.',
+            };
+          }
+        }
+
         const todayRows: DailyVisitorLogEntry[] = [];
         for (const r of rows as Array<{ id: number; data?: any; created_at?: string }>) {
           const d = r.data || {};
           const rowDate = typeof d.visitDate === 'string' ? d.visitDate : '';
-          if (rowDate && rowDate < today) {
-            expiredIds.push(r.id);
-            continue;
-          }
           if (rowDate !== today || !d.ip) continue;
           todayRows.push({
             visitDate: today,
@@ -851,10 +899,27 @@ export async function fetchDailyVisitorLogsAuthorized(params: {
           });
         }
 
-        // Clean up expired days from fallback table automatically
-        if (expiredIds.length > 0) {
-          void supabase.from('inquiries').delete().in('id', expiredIds.slice(0, 200));
-        }
+        // Background cleanup of expired IP logs from previous dates
+        void (async () => {
+          try {
+            const { data: oldRows } = await supabase
+              .from('inquiries')
+              .select('id, data')
+              .contains('data', { type: '__visitor_ip_log__' })
+              .order('id', { ascending: true })
+              .limit(300);
+            if (Array.isArray(oldRows)) {
+              const expiredIds = oldRows
+                .filter((orow: any) => typeof orow?.data?.visitDate === 'string' && orow.data.visitDate < today)
+                .map((orow: any) => orow.id);
+              if (expiredIds.length > 0) {
+                await supabase.from('inquiries').delete().in('id', expiredIds);
+              }
+            }
+          } catch {
+            // ignore cleanup errors
+          }
+        })();
 
         return {
           statusCode: 200,
