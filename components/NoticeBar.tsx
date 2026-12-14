@@ -6,11 +6,12 @@ interface Props {
   onOpenTravelStyleTest?: () => void;
 }
 
-const NoticeBar: React.FC<Props> = ({ notices, onOpenTravelStyleTest }) => {
+const NoticeBar: React.FC<Props> = ({ notices, onOpenTravelStyleTest: _onOpenTravelStyleTest }) => {
   const activeNotices = notices.filter(n => n.isActive !== false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [selectedNotice, setSelectedNotice] = useState<NoticeItem | null>(null);
+  const [showDiyGuideModal, setShowDiyGuideModal] = useState(false);
 
   const safeIndex = activeNotices.length > 0 ? currentIndex % activeNotices.length : 0;
   const currentNotice = activeNotices[safeIndex] || null;
@@ -40,7 +41,23 @@ const NoticeBar: React.FC<Props> = ({ notices, onOpenTravelStyleTest }) => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedNotice]);
 
-  if (!currentNotice && !onOpenTravelStyleTest) return null;
+  useEffect(() => {
+    if (!showDiyGuideModal) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowDiyGuideModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showDiyGuideModal]);
+
+  if (!currentNotice && !_onOpenTravelStyleTest) return null;
 
   const selectedIdx = selectedNotice
     ? activeNotices.findIndex(n => n.id === selectedNotice.id)
@@ -51,7 +68,7 @@ const NoticeBar: React.FC<Props> = ({ notices, onOpenTravelStyleTest }) => {
       <div className="w-full max-w-7xl mx-auto px-0 md:px-4 shrink-0">
         <div
           className={`grid gap-2 md:gap-3 ${
-            currentNotice && onOpenTravelStyleTest ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'
+            currentNotice && _onOpenTravelStyleTest ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'
           }`}
         >
           {/* Left Column: Existing Notice Bar */}
@@ -105,16 +122,16 @@ const NoticeBar: React.FC<Props> = ({ notices, onOpenTravelStyleTest }) => {
             </button>
           )}
 
-          {/* Right Column: 30s Vietnam Travel Style Test CTA */}
-          {onOpenTravelStyleTest && (
+          {/* Right Column: DIY 30s Guide CTA */}
+          {_onOpenTravelStyleTest && (
             <button
               type="button"
-              onClick={onOpenTravelStyleTest}
-              aria-label="30초 베트남 여행 성향 테스트 열기"
+              onClick={() => setShowDiyGuideModal(true)}
+              aria-label="나만의 여행 만들기 30초 사용법 보기"
               className="w-full rounded-none md:rounded-2xl bg-gradient-to-r from-[#0B5D3B] via-[#094E31] to-[#073E27] hover:from-[#0E6D45] hover:to-[#084B30] border-y border-x-0 md:border border-[#0B5D3B] shadow-none md:shadow-xs px-4 sm:px-5 py-3 sm:py-3.5 md:py-4 flex items-center justify-between gap-2.5 text-left transition-all duration-200 active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
             >
               <span className="text-[12.5px] sm:text-[13.5px] lg:text-[14.5px] font-bold text-[#F9E7A8] leading-snug break-keep md:truncate">
-                🎯 나에게 딱 맞는 베트남 여행 스타일은? 30초 무료 테스트 해보기 👉
+                🎬 나만의 여행 만들기 30초 사용법 보기 👉
               </span>
             </button>
           )}
@@ -238,6 +255,37 @@ const NoticeBar: React.FC<Props> = ({ notices, onOpenTravelStyleTest }) => {
                 확인
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* DIY 30s Usage Guide Iframe Modal */}
+      {showDiyGuideModal && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-2.5 sm:p-5 bg-black/60 backdrop-blur-xs animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-label="나만의 여행 만들기 30초 사용법"
+          onClick={() => setShowDiyGuideModal(false)}
+        >
+          <div
+            className="relative w-full max-w-[980px] h-[min(86dvh,450px)] sm:h-[min(85dvh,760px)] rounded-2xl bg-white shadow-2xl overflow-hidden animate-scale-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setShowDiyGuideModal(false)}
+              aria-label="닫기"
+              className="absolute top-2.5 right-2.5 z-10 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/15 hover:bg-white/30 border border-white/30 text-white flex items-center justify-center text-sm sm:text-base font-bold shadow-sm transition cursor-pointer"
+            >
+              ✕
+            </button>
+            <iframe
+              src="/diy-guide.html"
+              title="나만의 여행 만들기 30초 사용법"
+              scrolling="no"
+              className="w-full h-full border-0 block overflow-hidden"
+            />
           </div>
         </div>
       )}
