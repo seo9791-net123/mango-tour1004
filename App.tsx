@@ -28,8 +28,9 @@ import Privacy from './components/Privacy';
 import Terms from './components/Terms';
 import SplashScreen from './components/SplashScreen';
 import VietnamWeatherBadge from './components/VietnamWeatherBadge';
+import TravelStyleTestModal from './components/TravelStyleTestModal';
 import { COMPANY_INFO, INITIAL_PRODUCTS, INITIAL_VIDEOS, INITIAL_POSTS, HERO_IMAGES, SUB_MENU_ITEMS, normalizeMenuItemsOrder, INITIAL_PAGE_CONTENTS, INITIAL_POPUP, INITIAL_RECOMMENDED_DISCOUNT_POPUP, INITIAL_NOTICES, INITIAL_CUSTOM_PACKAGES, INITIAL_MASTER_OPTION_POOL } from './constants';
-import { User, Product, VideoItem, CommunityPost, Comment as PostComment, PageContent, MenuItem, PopupNotification, RecommendedDiscountPopup, NoticeItem, CustomTripPackage, MasterOptionPool, ChatMessage, QuotationVisibilitySettings } from './types';
+import { User, Product, VideoItem, CommunityPost, Comment as PostComment, PageContent, MenuItem, PopupNotification, RecommendedDiscountPopup, NoticeItem, CustomTripPackage, MasterOptionPool, ChatMessage, QuotationVisibilitySettings, TravelStyleDiyTransfer } from './types';
 import { supabaseService } from './services/supabaseService';
 import { fetchProductsFromCsvSheet, getProductsSheetUrl, mergeProductsWithSupabaseOverrides } from './services/googleSheetService';
 import { updateSupabaseCredentials, clearAdminSessionToken, isSupabaseConfigured } from './services/supabaseClient';
@@ -1271,6 +1272,8 @@ const App: React.FC = () => {
   const [viewingHomePostId, setViewingHomePostId] = useState<string | null>(null);
   const [likedHomePostIds, setLikedHomePostIds] = useState<Record<string, boolean>>({});
   const [plannerPrefillPost, setPlannerPrefillPost] = useState<{ title: string; region?: string; theme?: string } | null>(null);
+  const [showTravelStyleTestModal, setShowTravelStyleTestModal] = useState<boolean>(false);
+  const [plannerPrefillTravelStyle, setPlannerPrefillTravelStyle] = useState<TravelStyleDiyTransfer | null>(null);
 
   const openProductDetail = useCallback((product: Product) => {
     if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/tour/')) {
@@ -1620,12 +1623,21 @@ const App: React.FC = () => {
   };
 
   const handleInquireFromPost = (post: CommunityPost) => {
+    setPlannerPrefillTravelStyle(null);
     setPlannerPrefillPost({
       title: post.title,
       region: post.region,
       theme: post.theme,
     });
     setViewingHomePostId(null);
+    navigateTo('category', '여행 만들기');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleTransferTravelStyleToDiy = (payload: TravelStyleDiyTransfer) => {
+    setPlannerPrefillPost(null);
+    setPlannerPrefillTravelStyle(payload);
+    setShowTravelStyleTestModal(false);
     navigateTo('category', '여행 만들기');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1812,9 +1824,10 @@ const App: React.FC = () => {
                   images={heroImages} 
                   onActionClick={() => handleMenuClick('여행 만들기')} 
                 />
-                {notices.some(n => n.isActive !== false) && (
-                  <NoticeBar notices={notices} />
-                )}
+                <NoticeBar
+                  notices={notices}
+                  onOpenTravelStyleTest={() => setShowTravelStyleTestModal(true)}
+                />
                 <IconMenu items={menuItems} onItemClick={handleMenuClick} />
                 <HomeFeaturedProducts
                   products={products}
@@ -1888,6 +1901,8 @@ const App: React.FC = () => {
                     onToggleAdminDetailedCosts={isAdmin ? handleToggleAdminDetailedCosts : undefined}
                     prefilledPost={plannerPrefillPost}
                     onClearPrefill={() => setPlannerPrefillPost(null)}
+                    prefilledTravelStyle={plannerPrefillTravelStyle}
+                    onClearTravelStylePrefill={() => setPlannerPrefillTravelStyle(null)}
                   />
                 ) : selectedCategory === '호텔&빌라' ? (
                   <HotelVillaPage
@@ -2142,6 +2157,12 @@ const App: React.FC = () => {
           onClose={() => setViewingHomePostId(null)}
         />
       )}
+
+      <TravelStyleTestModal
+        isOpen={showTravelStyleTestModal}
+        onClose={() => setShowTravelStyleTestModal(false)}
+        onTransferToDiyPlanner={handleTransferTravelStyleToDiy}
+      />
 
       {selectedProduct && (
         <QuotationModal

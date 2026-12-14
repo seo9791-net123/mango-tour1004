@@ -288,7 +288,14 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
 
     const includedList: string[] = [];
     if (isFlightPaid && flightCost) {
-      includedList.push(`국제선 왕복 항공권 (${sanitizeNoticeField(flightCost.detail)})`);
+      const cleanedFlightDetail = sanitizeNoticeField(flightCost.detail)
+        .replace(/국제선\s*왕복\s*항공권/g, '')
+        .replace(/\(?\s*개별\s*발권\s*또는\s*망고투어\s*실시간\s*발권\s*대행\s*\)?/g, '')
+        .replace(/^\s*[()·\-]+\s*|\s*[()·\-]+\s*$/g, '')
+        .trim();
+      includedList.push(
+        cleanedFlightDetail ? `국제선 왕복 항공권 (${cleanedFlightDetail})` : '국제선 왕복 항공권 포함'
+      );
     }
     if (golfCost || (!hasCostItems && isGolfTrip && golfCoursesList.length > 0)) {
       includedList.push(
@@ -345,9 +352,18 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
       includedList.push(`${item.category} (${getDisplayDetail(item)})`);
     });
 
+    const isGolfDeselected = hasCostItems && costItems.some(isGolfItem) && !golfCost;
+    const isTourDeselected = hasCostItems && costItems.some(isTourItem) && !tourCost;
+
     const excludedList: string[] = [];
     if (!isFlightPaid) {
-      excludedList.push('왕복 항공권 (별도 발권 또는 요청 시 대행)');
+      excludedList.push('왕복 항공권 (미선택 · 별도 발권 또는 요청 시 대행)');
+    }
+    if (isGolfDeselected) {
+      excludedList.push('골프 그린피 (미선택 · 불포함)');
+    }
+    if (isTourDeselected) {
+      excludedList.push('투어/관광 (미선택 · 불포함)');
     }
     if (!hotelIncluded) {
       excludedList.push('숙박 (미선택/개별 예약)');
@@ -365,7 +381,15 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
 
     // Add any items explicitly unchecked in the cost table
     uncheckedCostItems.forEach((item) => {
-      if (isFlightItem(item) || isHotelItem(item) || isVehicleItem(item) || isGuideItem(item) || isFastTrackItem(item)) {
+      if (
+        isFlightItem(item) ||
+        isGolfItem(item) ||
+        isTourItem(item) ||
+        isHotelItem(item) ||
+        isVehicleItem(item) ||
+        isGuideItem(item) ||
+        isFastTrackItem(item)
+      ) {
         return;
       }
       excludedList.push(`${item.category} (미선택)`);
@@ -820,7 +844,7 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
                                 selected ? 'text-[#064e3b]' : 'text-gray-400'
                               }`}
                             >
-                              {selected ? '포함' : '미포함'}
+                              {selected ? '포함' : (item.category.includes('항공') ? '미선택' : '미포함')}
                             </span>
                             <span
                               className={`block text-[10px] sm:text-[11px] font-normal transition-colors ${
@@ -912,7 +936,7 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
                           ) : (
                             <>
                               <span className={`text-xs font-black transition-colors ${selected ? 'text-[#064e3b]' : 'text-gray-400'}`}>
-                                {selected ? '포함' : '미포함'}
+                                {selected ? '포함' : (item.category.includes('항공') ? '미선택' : '미포함')}
                               </span>
                               <span className={`block text-[10px] font-normal transition-colors ${selected ? 'text-gray-500' : 'text-gray-400'}`}>
                                 {selected ? '합산 금액 반영' : '제외됨'}

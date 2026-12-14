@@ -37,12 +37,15 @@ const QuotationModal: React.FC<Props> = ({
 
   useEffect(() => {
     setPersonCount(initialPersonCount && initialPersonCount >= 1 ? initialPersonCount : 1);
+    setIncludeFlight(false);
+    setUncheckedKeys({});
   }, [product?.id, initialPersonCount]);
   const [departureDate, setDepartureDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 14);
     return d.toISOString().split('T')[0];
   });
+  const [includeFlight, setIncludeFlight] = useState(false);
   const [includeFastTrack, setIncludeFastTrack] = useState(false);
   const [includeGuide, setIncludeGuide] = useState(true);
   const [uncheckedKeys, setUncheckedKeys] = useState<Record<string, boolean>>({});
@@ -94,16 +97,34 @@ const QuotationModal: React.FC<Props> = ({
       // If item is fasttrack and fasttrack is deselected, skip
       if ((item.category.includes('패스트트랙') || item.category.includes('의전')) && !includeFastTrack) return;
 
-      const calc = calculateCostItemTotal(item, personCount, travelDays);
+      const isFlightItem = item.category.includes('항공');
+      const normalizedItem =
+        isFlightItem && (!item.amountUSD || item.amountUSD <= 0)
+          ? { ...item, amountUSD: 500 }
+          : item;
+
+      const calc = calculateCostItemTotal(normalizedItem, personCount, travelDays);
 
       costItems.push({
-        category: item.category,
-        detail: item.detail,
+        category: normalizedItem.category,
+        detail: normalizedItem.detail,
         quantity: calc.quantity,
         amountUSD: calc.amountUSD,
         amountKRW: calc.amountUSD * USD_TO_KRW,
       });
     });
+
+    // Ensure 항공권 row exists so it starts unselected and adds $500/person when checked
+    if (!costItems.some(i => i.category.includes('항공'))) {
+      const flightTotalUSD = 500 * personCount;
+      costItems.unshift({
+        category: '항공권',
+        detail: '국제선 왕복 항공권 (개별 발권 또는 망고투어 실시간 발권 대행)',
+        quantity: `${personCount}인`,
+        amountUSD: flightTotalUSD,
+        amountKRW: flightTotalUSD * USD_TO_KRW,
+      });
+    }
 
     // If includeFastTrack is checked but not present in product.costItems, add it
     if (includeFastTrack && !costItems.some(i => i.category.includes('패스트트랙') || i.category.includes('의전'))) {
@@ -135,6 +156,7 @@ const QuotationModal: React.FC<Props> = ({
     const vehicleCount = Math.max(1, Math.ceil(personCount / 7));
     const guideCount = Math.max(1, Math.ceil(personCount / 16));
 
+    const flightUSD = 500 * personCount;
     const golfUSD = Math.round(basePriceUSD * 0.45 * personCount);
     const hotelUSD = Math.round(basePriceUSD * 0.35 * personCount);
     const vehicleUSD = 100 * travelDays * vehicleCount;
@@ -145,8 +167,8 @@ const QuotationModal: React.FC<Props> = ({
         category: '항공권',
         detail: '국제선 왕복 항공권 (개별 발권 또는 망고투어 실시간 발권 대행)',
         quantity: `${personCount}인`,
-        amountKRW: 0,
-        amountUSD: 0,
+        amountKRW: flightUSD * USD_TO_KRW,
+        amountUSD: flightUSD,
       },
       {
         category: product.type === 'golf' ? '골프(그린피)' : '투어/관광',
@@ -194,8 +216,94 @@ const QuotationModal: React.FC<Props> = ({
     }
   }
 
-  const selectedCostItems = costItems.filter((item, idx) => !uncheckedKeys[`${item.category}__${idx}`]);
-  const excludedCostItems = costItems.filter((item, idx) => Boolean(uncheckedKeys[`${item.category}__${idx}`]));
+  const flightKeys = costItems
+    .map((item, idx) => (item.category.includes('항공') ? `${item.category}__${idx}` : null))
+    .filter((key): key is string => Boolean(key));
+
+  const effectiveUncheckedKeys: Record<string, boolean> = { ...uncheckedKeys };
+  flightKeys.forEach((key) => {
+    if (includeFlight) {
+      delete effectiveUncheckedKeys[key];
+    } else {
+      effectiveUncheckedKeys[key] = true;
+    }
+  });
+
+  const handleUncheckedKeysChange = (next: Record<string, boolean>) => {
+    if (flightKeys.length > 0) {
+      const isAnyFlightUnchecked = flightKeys.some((key) => Boolean(next[key]));
+      setIncludeFlight(!isAnyFlightUnchecked);
+    }
+    const cleaned = { ...next };
+    flightKeys.forEach((key) => {
+      delete cleaned[key];
+    });
+    setUncheckedKeys(cleaned);
+  };
+
+  const selectedCostItems = costItems.filter((item, idx) => !effectiveUncheckedKeys[`${item.category}__${idx}`]);
+  const excludedCostItems = costItems.filter((item, idx) => Boolean(effectiveUncheckedKeys[`${item.category}__${idx}`]));
+
+  const isFlightSelected = costItems.some(
+    (item, idx) => item.category.includes('항공') && !effectiveUncheckedKeys[`${item.category}__${idx}`]
+  );
+  const isFastTrackSelected = costItems.some(
+    (item, idx) =>
+      (item.category.includes('패스트트랙') || item.category.includes('의전')) &&
+      !effectiveUncheckedKeys[`${item.category}__${idx}`]
+  );
+  const isGuideSelected = costItems.some(
+    (item, idx) => item.category.includes('가이드') && !effectiveUncheckedKeys[`${item.category}__${idx}`]
+  );
+  const excludedCoreNames = excludedCostItems
+    .filter(
+      (it) =>
+        !it.category.includes('항공') &&
+        !it.category.includes('패스트트랙') &&
+        !it.category.includes('의전') &&
+        !it.category.includes('가이드')
+    )
+    .map((it) => it.category);
+
+  const handleToggleFastTrack = (checked: boolean) => {
+    setIncludeFastTrack(checked);
+    setUncheckedKeys((prev) => {
+      const next = { ...prev };
+      Object.keys(next).forEach((key) => {
+        if (key.includes('패스트트랙') || key.includes('의전')) {
+          delete next[key];
+        }
+      });
+      if (!checked) {
+        costItems.forEach((it, idx) => {
+          if (it.category.includes('패스트트랙') || it.category.includes('의전')) {
+            next[`${it.category}__${idx}`] = true;
+          }
+        });
+      }
+      return next;
+    });
+  };
+
+  const handleToggleGuide = (checked: boolean) => {
+    setIncludeGuide(checked);
+    setUncheckedKeys((prev) => {
+      const next = { ...prev };
+      Object.keys(next).forEach((key) => {
+        if (key.includes('가이드')) {
+          delete next[key];
+        }
+      });
+      if (!checked) {
+        costItems.forEach((it, idx) => {
+          if (it.category.includes('가이드')) {
+            next[`${it.category}__${idx}`] = true;
+          }
+        });
+      }
+      return next;
+    });
+  };
 
   const groupTotalUSD = selectedCostItems.reduce(
     (acc, it) => acc + (it.amountUSD !== undefined ? it.amountUSD : Math.round(it.amountKRW / USD_TO_KRW)),
@@ -267,8 +375,8 @@ const QuotationModal: React.FC<Props> = ({
     accommodation: hotelCostItem?.detail || `${product.location} 고급 호텔/리조트 (1인 1실 기준)`,
     vehicle: vehicleCostItem?.detail || '전 일정 단독 전용 차량',
     extraServices: [
-      { name: '한국어 전문 가이드', included: includeGuide },
-      { name: '공항 VIP 패스트트랙', included: includeFastTrack },
+      { name: '한국어 전문 가이드', included: isGuideSelected },
+      { name: '공항 VIP 패스트트랙', included: isFastTrackSelected },
     ],
   };
 
@@ -312,8 +420,11 @@ const QuotationModal: React.FC<Props> = ({
 
       const accommodationSummary = hotelCostItem?.detail || `${product.location} 고급 호텔/리조트 (전 일정 1인 1실 기준)`;
       const vehicleSummary = vehicleCostItem?.detail || '전 일정 단독 전용 차량';
-      const guideSummary = includeGuide ? '포함 (한국어 전문 가이드)' : '미포함';
-      const fastTrackSummary = includeFastTrack ? '포함 (공항 VIP 패스트트랙 / 1인 $60)' : '미포함';
+      const flightSummary = isFlightSelected
+        ? (showDetailedCosts ? `포함 ($${(500 * personCount).toLocaleString()} / 1인 $500)` : '포함 (국제선 왕복 항공권)')
+        : '불포함 (미선택 · 개별 발권 또는 요청 시 대행)';
+      const guideSummary = isGuideSelected ? '포함 (한국어 전문 가이드)' : '불포함';
+      const fastTrackSummary = isFastTrackSelected ? '포함 (공항 VIP 패스트트랙 / 1인 $60)' : '불포함';
 
       const costTableLines = selectedCostItems.map((it, idx) => {
         const itemUSD = it.amountUSD !== undefined ? it.amountUSD : Math.round(it.amountKRW / USD_TO_KRW);
@@ -328,8 +439,9 @@ const QuotationModal: React.FC<Props> = ({
       });
 
       const extraOptionLines: string[] = [];
-      if (includeGuide) extraOptionLines.push('  - 한국어 전문 가이드 포함');
-      if (includeFastTrack) extraOptionLines.push('  - 공항 VIP 패스트트랙 포함');
+      if (isFlightSelected) extraOptionLines.push('  - 국제선 왕복 항공권 포함');
+      if (isGuideSelected) extraOptionLines.push('  - 한국어 전문 가이드 포함');
+      if (isFastTrackSelected) extraOptionLines.push('  - 공항 VIP 패스트트랙 포함');
 
       const formattedMessage = [
         '==================================================',
@@ -348,6 +460,7 @@ const QuotationModal: React.FC<Props> = ({
         `• 투어명: ${product.title}`,
         `• 여행 지역 / 일정: ${product.location} / ${product.duration} (총 ${travelDays}일 일정)`,
         `• ${product.type === 'golf' ? '라운딩 골프장' : '여행/투어 구성'}: ${golfOrTourSummary}`,
+        `• 항공권: ${flightSummary}`,
         `• 숙박: ${accommodationSummary}`,
         `• 차량: ${vehicleSummary}`,
         `• 가이드: ${guideSummary}`,
@@ -410,6 +523,7 @@ const QuotationModal: React.FC<Props> = ({
           기간: product.duration,
           출발희망일: departureDate || '미정',
           여행인원: `${personCount}명`,
+          항공권: flightSummary,
           가이드: guideSummary,
           패스트트랙: fastTrackSummary,
           '1인_예상금액': `$${perPersonUSD.toLocaleString()} (약 ${perPersonKRW.toLocaleString()}원)`,
@@ -497,8 +611,8 @@ const QuotationModal: React.FC<Props> = ({
             <label className="hidden sm:flex items-center gap-1 text-xs cursor-pointer font-bold text-gray-700 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200">
               <input
                 type="checkbox"
-                checked={includeFastTrack}
-                onChange={(e) => setIncludeFastTrack(e.target.checked)}
+                checked={isFastTrackSelected}
+                onChange={(e) => handleToggleFastTrack(e.target.checked)}
                 className="rounded text-gold-500"
               />
               <span>{showDetailedCosts ? '패스트트랙 (+$60)' : '패스트트랙'}</span>
@@ -507,8 +621,8 @@ const QuotationModal: React.FC<Props> = ({
             <label className="hidden sm:flex items-center gap-1 text-xs cursor-pointer font-bold text-gray-700 bg-indigo-50 px-2 py-1 rounded-lg border border-indigo-200">
               <input
                 type="checkbox"
-                checked={includeGuide}
-                onChange={(e) => setIncludeGuide(e.target.checked)}
+                checked={isGuideSelected}
+                onChange={(e) => handleToggleGuide(e.target.checked)}
                 className="rounded text-gold-500"
               />
               <span>{showDetailedCosts ? '가이드 ($120)' : '가이드'}</span>
@@ -561,8 +675,8 @@ const QuotationModal: React.FC<Props> = ({
           <label className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 font-bold text-[11px] text-amber-900 shrink-0 cursor-pointer whitespace-nowrap">
             <input
               type="checkbox"
-              checked={includeFastTrack}
-              onChange={(e) => setIncludeFastTrack(e.target.checked)}
+              checked={isFastTrackSelected}
+              onChange={(e) => handleToggleFastTrack(e.target.checked)}
               className="rounded text-gold-500"
             />
             <span>{showDetailedCosts ? '패스트트랙 (+$60)' : '패스트트랙'}</span>
@@ -570,8 +684,8 @@ const QuotationModal: React.FC<Props> = ({
           <label className="flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 border border-indigo-200 font-bold text-[11px] text-indigo-900 shrink-0 cursor-pointer whitespace-nowrap">
             <input
               type="checkbox"
-              checked={includeGuide}
-              onChange={(e) => setIncludeGuide(e.target.checked)}
+              checked={isGuideSelected}
+              onChange={(e) => handleToggleGuide(e.target.checked)}
               className="rounded text-indigo-600"
             />
             <span>{showDetailedCosts ? '가이드 ($120)' : '가이드'}</span>
@@ -639,15 +753,15 @@ const QuotationModal: React.FC<Props> = ({
             totalPriceUSD={groupTotalUSD}
             costItems={costItems}
             itinerary={itineraryDays}
-            notes={`선택 상품: ${product.title} | 패스트트랙: ${includeFastTrack ? (showDetailedCosts ? '포함 ($60/인)' : '포함') : '미포함 (선택 가능)'} | 가이드: ${includeGuide ? (showDetailedCosts ? '포함 (1일 $120)' : '포함') : '미포함'}${inquiryNotes.trim() ? ` | 추가 요청사항: ${inquiryNotes.trim()}` : ''}`}
+            notes={`선택 상품: ${product.title} | 항공권: ${isFlightSelected ? (showDetailedCosts ? '포함 ($500/인)' : '포함') : '불포함 (미선택 · 선택 가능)'} | 패스트트랙: ${isFastTrackSelected ? (showDetailedCosts ? '포함 ($60/인)' : '포함') : '불포함 (선택 가능)'} | 가이드: ${isGuideSelected ? (showDetailedCosts ? '포함 (1일 $120)' : '포함') : '불포함'}${excludedCoreNames.length > 0 ? ` | 불포함(미선택): ${excludedCoreNames.join(', ')}` : ''}${inquiryNotes.trim() ? ` | 추가 요청사항: ${inquiryNotes.trim()}` : ''}`}
             reservationNotice={reservationNotice}
             onClose={onClose}
             showControls={true}
             showDetailedCosts={showDetailedCosts}
             isLoggedIn={isLoggedIn}
             onRequireLogin={onRequireLogin}
-            uncheckedKeys={uncheckedKeys}
-            onUncheckedKeysChange={setUncheckedKeys}
+            uncheckedKeys={effectiveUncheckedKeys}
+            onUncheckedKeysChange={handleUncheckedKeysChange}
           />
 
           {/* 간편 예약 및 안심 결제 절차 안내 */}
@@ -790,7 +904,7 @@ const QuotationModal: React.FC<Props> = ({
                     </div>
                     <div>
                       <span className="text-[#8E8E93] font-semibold">포함 옵션:</span>{' '}
-                      가이드 {includeGuide ? '포함' : '미포함'} · VIP 패스트트랙 {includeFastTrack ? '포함' : '미포함'}
+                      항공권 {isFlightSelected ? (showDetailedCosts ? '포함 (+$500/인)' : '포함') : '불포함(미선택)'} · 가이드 {isGuideSelected ? '포함' : '불포함'} · VIP 패스트트랙 {isFastTrackSelected ? '포함' : '불포함'}
                     </div>
                   </div>
                 </div>

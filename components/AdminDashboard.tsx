@@ -731,7 +731,7 @@ const AdminDashboard: React.FC<Props> = ({
         category: '항공권',
         detail: '국제선 왕복 항공권 (개별 발권 또는 망고투어 실시간 발권 대행)',
         quantity: '{personCount}인',
-        amountUSD: 0,
+        amountUSD: 500,
         pricingType: 'person',
       },
       {

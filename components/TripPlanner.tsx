@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { CustomTripPackage, PackageOptionItem, MasterOptionPool, Product } from '../types';
+import { CustomTripPackage, PackageOptionItem, MasterOptionPool, Product, TravelStyleDiyTransfer } from '../types';
 import { INITIAL_MASTER_OPTION_POOL } from '../constants';
 import { A4QuotationDocument, CostItem, ItineraryDay, ReservationNoticeData } from './A4QuotationDocument';
 import { getFreshImageUrl, isImageIconUrl } from '../utils/imageUtils';
@@ -24,6 +24,8 @@ interface Props {
   onToggleAdminDetailedCosts?: (show: boolean) => void;
   prefilledPost?: { title: string; region?: string; theme?: string } | null;
   onClearPrefill?: () => void;
+  prefilledTravelStyle?: TravelStyleDiyTransfer | null;
+  onClearTravelStylePrefill?: () => void;
 }
 
 type DinnerMenuOption = NonNullable<MasterOptionPool['dinnerOptions']>[number];
@@ -57,6 +59,8 @@ export const TripPlanner: React.FC<Props> = ({
   onToggleAdminDetailedCosts,
   prefilledPost,
   onClearPrefill,
+  prefilledTravelStyle,
+  onClearTravelStylePrefill,
 }) => {
   const pool = masterOptionPool || INITIAL_MASTER_OPTION_POOL;
   const ensureMemberLoginForQuotation = async (): Promise<boolean> => {
@@ -400,6 +404,58 @@ export const TripPlanner: React.FC<Props> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefilledPost]);
+
+  useEffect(() => {
+    if (!prefilledTravelStyle) return;
+    setActivePackage(null);
+
+    const safeNights = Math.max(2, Math.min(6, Number(prefilledTravelStyle.nights) || 3));
+    setDiyNights(safeNights);
+
+    const matchedRegion = diyRegions.find((r) => r.name === prefilledTravelStyle.region);
+    const loc = matchedRegion?.name || prefilledTravelStyle.region || '호치민';
+    setDiyLocation(loc);
+
+    setDiyActivityMode(prefilledTravelStyle.activityMode);
+
+    if (prefilledTravelStyle.activityMode === 'golf') {
+      const targetCourses = prefilledTravelStyle.golfCourses || [];
+      const rounds = Math.max(1, Math.min(safeNights + 1, targetCourses.length || 3));
+      setDiyRounds(rounds);
+      const regionalCourses = getRegionalGolfCourses(loc).map((g) => g.name);
+      const nextCourses: string[] = [];
+      for (let i = 0; i < rounds; i++) {
+        nextCourses.push(targetCourses[i] || regionalCourses[i % regionalCourses.length] || '떤선녓 CC (18홀)');
+      }
+      setDiyGolfCourses(nextCourses);
+    } else {
+      const regionTours = getDIYTourOptionsForRegion(loc);
+      const validIds = new Set(regionTours.map((t) => t.id));
+      const desiredIds = (prefilledTravelStyle.tourIds || []).filter((id) => validIds.has(id));
+      setDiySelectedTourIds(desiredIds.length > 0 ? desiredIds : ['tour-free']);
+    }
+
+    setDiyIncludeHotel(prefilledTravelStyle.includeHotel);
+    if (prefilledTravelStyle.hotelType) {
+      const tier = diyAccommodations.find((a) => a.id === prefilledTravelStyle.hotelType);
+      if (tier) setDiyHotelType(tier.id);
+    }
+
+    setDiyIncludeVehicle(prefilledTravelStyle.includeVehicle);
+    if (prefilledTravelStyle.vehicleShortName) {
+      const veh = diyVehicles.find((v) => v.shortName === prefilledTravelStyle.vehicleShortName);
+      if (veh) setDiyVehicleType(veh.id);
+    }
+
+    setDiyDinnerSelections({});
+    setActiveDinnerDay(1);
+
+    setCustomerNotes(
+      `[30초 성향 테스트 추천 코스] ${prefilledTravelStyle.characterTitle}\n· 추천 코스: ${prefilledTravelStyle.courseTitle}`
+    );
+    showToast(`✨ '${prefilledTravelStyle.courseTitle}' 구성이 DIY 일정에 적용되었습니다!`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefilledTravelStyle]);
 
   // DIY Rounds change handler
   const handleDIYRoundsChange = (newRounds: number, overrideNights?: number) => {
@@ -2164,6 +2220,34 @@ export const TripPlanner: React.FC<Props> = ({
                 type="button"
                 onClick={onClearPrefill}
                 aria-label="참고 후기 배너 닫기"
+                className="text-xs font-bold text-[#065F46] hover:text-gray-900 px-2.5 py-1 rounded-lg hover:bg-[#D1FAE5]/60 transition shrink-0 cursor-pointer"
+              >
+                닫기
+              </button>
+            )}
+          </div>
+        )}
+
+        {prefilledTravelStyle && (
+          <div className="mb-3 bg-[#ECFDF5] border-y border-x-0 md:border border-[#0B5D3B]/30 rounded-none md:rounded-2xl px-4 py-3 flex items-center justify-between gap-3 shadow-none md:shadow-2xs">
+            <div className="min-w-0 flex items-center gap-2.5">
+              <span className="w-7 h-7 rounded-xl bg-[#0B5D3B] text-[#F5D67B] flex items-center justify-center text-sm shrink-0">
+                ✨
+              </span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-[#0B5D3B]">
+                  성향 테스트 추천 코스가 자동 반영되었습니다 · 자유롭게 수정해 보세요
+                </p>
+                <p className="text-xs sm:text-sm font-extrabold text-gray-900 truncate">
+                  {prefilledTravelStyle.characterTitle} — {prefilledTravelStyle.courseTitle}
+                </p>
+              </div>
+            </div>
+            {onClearTravelStylePrefill && (
+              <button
+                type="button"
+                onClick={onClearTravelStylePrefill}
+                aria-label="성향 테스트 추천 배너 닫기"
                 className="text-xs font-bold text-[#065F46] hover:text-gray-900 px-2.5 py-1 rounded-lg hover:bg-[#D1FAE5]/60 transition shrink-0 cursor-pointer"
               >
                 닫기

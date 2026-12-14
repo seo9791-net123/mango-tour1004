@@ -3,9 +3,10 @@ import { NoticeItem } from '../types';
 
 interface Props {
   notices: NoticeItem[];
+  onOpenTravelStyleTest?: () => void;
 }
 
-const NoticeBar: React.FC<Props> = ({ notices }) => {
+const NoticeBar: React.FC<Props> = ({ notices, onOpenTravelStyleTest }) => {
   const activeNotices = notices.filter(n => n.isActive !== false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -39,7 +40,7 @@ const NoticeBar: React.FC<Props> = ({ notices }) => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedNotice]);
 
-  if (!currentNotice) return null;
+  if (!currentNotice && !onOpenTravelStyleTest) return null;
 
   const selectedIdx = selectedNotice
     ? activeNotices.findIndex(n => n.id === selectedNotice.id)
@@ -48,53 +49,76 @@ const NoticeBar: React.FC<Props> = ({ notices }) => {
   return (
     <>
       <div className="w-full max-w-7xl mx-auto px-0 md:px-4 shrink-0">
-        <button
-          type="button"
-          onClick={() => setSelectedNotice(currentNotice)}
-          onMouseEnter={() => setIsPaused(true)}
-          onMouseLeave={() => setIsPaused(false)}
-          onFocus={() => setIsPaused(true)}
-          onBlur={() => setIsPaused(false)}
-          aria-label={`공지사항 보기: ${currentNotice.title}`}
-          className="w-full rounded-none md:rounded-2xl bg-[#E5E7EB]/85 hover:bg-[#DFE3E8] border-y border-x-0 md:border border-gray-300/80 shadow-none md:shadow-2xs px-4 sm:px-5 py-3 sm:py-3.5 md:py-4 flex items-center justify-between gap-3 text-left transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-deepgreen/50"
+        <div
+          className={`grid gap-2 md:gap-3 ${
+            currentNotice && onOpenTravelStyleTest ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'
+          }`}
         >
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-            <span className="text-[13px] sm:text-sm md:text-[15px] font-black text-gray-900 shrink-0 whitespace-nowrap tracking-tight">
-              공지
-            </span>
-            <span className="w-px h-4 bg-gray-400/70 shrink-0" aria-hidden="true" />
-            <div key={currentNotice.id} className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 animate-fade-in">
-              {currentNotice.isImportant && (
-                <span className="text-[13px] sm:text-sm md:text-[15px] font-extrabold text-[#065f46] shrink-0 whitespace-nowrap">
-                  [중요]
-                </span>
-              )}
-              <span className="text-[13px] sm:text-sm md:text-[15px] font-semibold text-gray-800 truncate">
-                {currentNotice.title}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {activeNotices.length > 1 && (
-              <span className="text-xs font-semibold text-gray-500 tabular-nums hidden xs:inline">
-                {safeIndex + 1}/{activeNotices.length}
-              </span>
-            )}
-            <svg
-              className="w-4 h-4 sm:w-5 sm:h-5 text-gray-600 shrink-0"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+          {/* Left Column: Existing Notice Bar */}
+          {currentNotice && (
+            <button
+              type="button"
+              onClick={() => setSelectedNotice(currentNotice)}
+              onMouseEnter={() => setIsPaused(true)}
+              onMouseLeave={() => setIsPaused(false)}
+              onFocus={() => setIsPaused(true)}
+              onBlur={() => setIsPaused(false)}
+              aria-label={`공지사항 보기: ${currentNotice.title}`}
+              className="w-full rounded-none md:rounded-2xl bg-[#E5E7EB]/85 hover:bg-[#DFE3E8] border-y border-x-0 md:border border-gray-300/80 shadow-none md:shadow-2xs px-4 sm:px-5 py-3 sm:py-3.5 md:py-4 flex items-center justify-between gap-3 text-left transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-deepgreen/50"
             >
-              <path d="m9 18 6-6-6-6" />
-            </svg>
-          </div>
-        </button>
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                <span className="text-[13px] sm:text-sm md:text-[15px] font-black text-gray-900 shrink-0 whitespace-nowrap tracking-tight">
+                  공지
+                </span>
+                <span className="w-px h-4 bg-gray-400/70 shrink-0" aria-hidden="true" />
+                <div key={currentNotice.id} className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 animate-fade-in">
+                  {currentNotice.isImportant && (
+                    <span className="text-[13px] sm:text-sm md:text-[15px] font-extrabold text-[#065f46] shrink-0 whitespace-nowrap">
+                      [중요]
+                    </span>
+                  )}
+                  <span className="text-[13px] sm:text-sm md:text-[15px] font-semibold text-gray-800 truncate">
+                    {currentNotice.title}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {activeNotices.length > 1 && (
+                  <span className="text-xs font-semibold text-gray-500 tabular-nums hidden xs:inline">
+                    {safeIndex + 1}/{activeNotices.length}
+                  </span>
+                )}
+                <svg
+                  className="w-4 h-4 sm:w-5 sm:h-5 text-gray-600 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+              </div>
+            </button>
+          )}
+
+          {/* Right Column: 30s Vietnam Travel Style Test CTA */}
+          {onOpenTravelStyleTest && (
+            <button
+              type="button"
+              onClick={onOpenTravelStyleTest}
+              aria-label="30초 베트남 여행 성향 테스트 열기"
+              className="w-full rounded-none md:rounded-2xl bg-gradient-to-r from-[#0B5D3B] via-[#094E31] to-[#073E27] hover:from-[#0E6D45] hover:to-[#084B30] border-y border-x-0 md:border border-[#0B5D3B] shadow-none md:shadow-xs px-4 sm:px-5 py-3 sm:py-3.5 md:py-4 flex items-center justify-between gap-2.5 text-left transition-all duration-200 active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
+            >
+              <span className="text-[12.5px] sm:text-[13.5px] lg:text-[14.5px] font-bold text-[#F9E7A8] leading-snug break-keep md:truncate">
+                🎯 나에게 딱 맞는 베트남 여행 스타일은? 30초 무료 테스트 해보기 👉
+              </span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Notice Detail Modal */}

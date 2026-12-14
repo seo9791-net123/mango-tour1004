@@ -475,6 +475,23 @@ export interface BusinessItem {
   relatedTourIds: string[];
 }
 
+export type TravelStyleTheme = 'golf' | 'free' | 'parents';
+
+export interface TravelStyleDiyTransfer {
+  theme: TravelStyleTheme;
+  characterTitle: string;
+  courseTitle: string;
+  region: string;
+  nights: number;
+  activityMode: 'golf' | 'tour';
+  golfCourses?: string[];
+  tourIds?: string[];
+  hotelType?: 'hotel_5star' | 'pool_villa' | 'hotel_4star' | 'resort';
+  includeHotel: boolean;
+  includeVehicle: boolean;
+  vehicleShortName?: '7인승' | '9인승' | '16인승';
+}
+
 declare global {
   interface Window {
     aistudio: {
