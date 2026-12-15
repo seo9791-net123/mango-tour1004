@@ -23,8 +23,9 @@ import { isSupabaseConfigured, updateSupabaseCredentials, getAdminSessionToken, 
 import { compressImage, getFreshImageUrl, withImageVersion, isImageIconUrl } from '../utils/imageUtils';
 import BackButton from './BackButton';
 import { appAlert, appConfirm, appPrompt } from '../services/dialogService';
-import { getTravelDays, getItemPricingType, calculateCostItemTotal } from '../utils/costBreakdownUtils';
+import { getTravelDays, getServiceDays, getItemPricingType, calculateCostItemTotal } from '../utils/costBreakdownUtils';
 import RecommendedDiscountModal, { RecommendedDiscountCard } from './RecommendedDiscountModal';
+import { WelcomePopupCard } from './WelcomePopupModal';
 import AdminProductEditorModal from './AdminProductEditorModal';
 import AdminVisitorLogsPage from './AdminVisitorLogsPage';
 import RichTextEditor from './RichTextEditor';
@@ -725,7 +726,7 @@ const AdminDashboard: React.FC<Props> = ({
   // Product Cost Items Management Handlers
   const handleGenerateDefaultCostItems = (p: Product) => {
     const singlePrice = p.price || 970;
-    const travelDays = getTravelDays(p.duration, p.itinerary);
+    const serviceDays = getServiceDays(p.duration, p.itinerary);
     const defaultItems: ProductCostBreakdownItem[] = [
       {
         category: '항공권',
@@ -753,20 +754,20 @@ const AdminDashboard: React.FC<Props> = ({
       {
         category: '투어/차량',
         detail: '전 일정 단독 VIP 7인승 전용 리무진 밴 (공항 픽업/샌딩 + 골프장 + 시내 전용 기사/유류비 포함)',
-        quantity: '{vehicleCount}대 (전일정 {days}일)',
+        quantity: '{vehicleCount}대 ({days}일 기준)',
         amountUSD: 100, // 7인승 리무진 밴 1일 $100 기준
         pricingType: 'vehicle',
         perDay: true,
-        days: travelDays,
+        days: serviceDays,
       },
       {
         category: '가이드',
         detail: '한국어 전문 가이드 전 일정 단독 동행 케어 (1일 $120 기준)',
-        quantity: '{guideCount}명 (전일정 {days}일)',
+        quantity: '{guideCount}명 ({days}일간)',
         amountUSD: 120, // 16인까지 가이드 1명 1일 기준
         pricingType: 'guide',
         perDay: true,
-        days: travelDays,
+        days: serviceDays,
       },
     ];
     handleProductFieldChange(p.id, 'costItems', defaultItems);
@@ -788,7 +789,7 @@ const AdminDashboard: React.FC<Props> = ({
     items.push({
       category: defaultType === 'vehicle' ? '투어/차량' : defaultType === 'guide' ? '가이드' : '기타 항목',
       detail: defaultType === 'vehicle' ? '전 일정 단독 VIP 7인승 전용 리무진 밴' : defaultType === 'guide' ? '한국어 전문 가이드' : '세부 내역을 입력하세요',
-      quantity: defaultType === 'vehicle' ? '{vehicleCount}대 (전일정 {days}일)' : defaultType === 'guide' ? '{guideCount}명 (전일정 {days}일)' : '{personCount}인',
+      quantity: defaultType === 'vehicle' ? '{vehicleCount}대 ({days}일 기준)' : defaultType === 'guide' ? '{guideCount}명 ({days}일간)' : '{personCount}인',
       amountUSD: defaultType === 'guide' ? 120 : defaultType === 'vehicle' ? 100 : 50,
       pricingType: defaultType,
       perDay: defaultType === 'guide' || defaultType === 'vehicle',
@@ -3402,14 +3403,15 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                              <div className="space-y-2 bg-amber-50/40 p-2.5 rounded-xl border border-amber-200/80">
                                {(() => {
                                  const pTravelDays = getTravelDays(p.duration, p.itinerary);
-                                 const total2p = (p.costItems || []).reduce((acc, it) => acc + calculateCostItemTotal(it, 2, pTravelDays).amountUSD, 0);
-                                 const total4p = (p.costItems || []).reduce((acc, it) => acc + calculateCostItemTotal(it, 4, pTravelDays).amountUSD, 0);
+                                 const pServiceDays = getServiceDays(p.duration, p.itinerary);
+                                 const total2p = (p.costItems || []).reduce((acc, it) => acc + calculateCostItemTotal(it, 2, pServiceDays, pTravelDays).amountUSD, 0);
+                                 const total4p = (p.costItems || []).reduce((acc, it) => acc + calculateCostItemTotal(it, 4, pServiceDays, pTravelDays).amountUSD, 0);
 
                                  return (
                                    <>
                                      <div className="flex items-center justify-between text-[10px] text-amber-900 font-bold bg-amber-100/60 px-2 py-1 rounded-lg">
-                                       <span>📅 여행 기간: 총 {pTravelDays}일차 일정 ({p.duration || '3박 5일'})</span>
-                                       <span className="text-gray-600 font-normal">차량: 7인승 1대(1일 $100) / 가이드: 16인당 1명 (일정 반영)</span>
+                                       <span>📅 여행 기간: 총 {pTravelDays}일 ({p.duration || '3박 5일'}) · 차량·가이드 {pServiceDays}일 기준</span>
+                                       <span className="text-gray-600 font-normal">차량: 7인승 1대(1일 $100) / 가이드: 16인당 1명(1일 $120)</span>
                                      </div>
 
                                      <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
@@ -3418,7 +3420,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                                          const isVehicle = pType === 'vehicle';
                                          const isGuide = pType === 'guide';
                                          const isPerDay = item.perDay !== undefined ? item.perDay : isGuide;
-                                         const group4Preview = calculateCostItemTotal(item, 4, pTravelDays).amountUSD;
+                                         const group4Preview = calculateCostItemTotal(item, 4, pServiceDays, pTravelDays).amountUSD;
 
                                          return (
                                            <div key={cIdx} className="bg-white p-2.5 rounded-xl border border-gray-200 shadow-xs space-y-2">
@@ -8330,75 +8332,28 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
           </div>
 
           {/* Exact Visitor Popup Simulation */}
-          <div 
-            className="bg-white rounded-3xl md:rounded-[2.5rem] overflow-hidden shadow-2xl w-[80%] md:w-full md:max-w-sm max-h-[80vh] md:max-h-[90vh] h-auto flex flex-col animate-scale-in border border-white/30 relative overflow-y-auto"
-          >
-            {/* Close X */}
+          <div className="w-[92%] max-w-[440px] max-h-[80vh] md:max-h-[88vh] overflow-y-auto rounded-[20px] relative animate-scale-in">
             <button
               type="button"
               onClick={() => setShowPopupLivePreview(false)}
-              className="absolute top-3 right-3 z-30 w-8 h-8 rounded-full bg-black/50 hover:bg-black/70 text-white flex items-center justify-center font-bold text-sm transition"
+              className="absolute top-3 right-3 z-30 w-8 h-8 rounded-full bg-black/50 hover:bg-black/70 text-white flex items-center justify-center font-bold text-sm transition cursor-pointer"
+              aria-label="미리보기 닫기"
             >
               ✕
             </button>
-
-            {popup.image ? (
-              <div className={`relative shrink-0 overflow-hidden bg-gray-950 flex items-center justify-center ${
-                popup.imageHeight === 'compact' ? 'h-36 md:h-48' :
-                popup.imageHeight === 'large' ? 'h-60 md:h-80' :
-                popup.imageHeight === 'auto' ? 'min-h-[160px] max-h-[300px] md:min-h-[200px] md:max-h-[380px] h-auto' :
-                popup.imageHeight === 'medium' ? 'h-48 md:h-64' :
-                'aspect-video w-full'
-              }`}>
-                {/* Ambient Blurred Backdrop */}
-                <img
-                  src={getFreshImageUrl(popup.image)}
-                  alt=""
-                  aria-hidden="true"
-                  className="absolute inset-0 w-full h-full object-cover filter blur-2xl opacity-45 scale-125 pointer-events-none"
-                />
-                {/* Foreground Notice Image */}
-                <img
-                  src={getFreshImageUrl(popup.image)}
-                  className={`relative z-10 max-h-full max-w-full duration-300 ${
-                    popup.imageFit === 'cover' ? 'w-full h-full object-cover' : 'object-contain'
-                  }`}
-                  alt={popup.title || 'Notification'}
-                />
-              </div>
-            ) : (
-              <div className="p-5 md:p-6 bg-deepgreen text-white">
-                <h3 className="font-bold text-lg md:text-xl">{popup.title || '공지사항 제목'}</h3>
-              </div>
-            )}
-
-            <div className="p-4 md:p-8 space-y-3 md:space-y-4">
-              {!popup.image && <h3 className="text-deepgreen font-bold text-lg md:text-xl">{popup.title || '공지사항'}</h3>}
-              <p className="text-gray-600 text-xs md:text-sm leading-relaxed whitespace-pre-line">
-                {popup.content || '공지사항 내용이 여기에 표시됩니다.'}
-              </p>
-              
-              <div className="pt-2 flex flex-col gap-2">
-                {popup.link && (
-                  <button 
-                    type="button"
-                    onClick={() => {
-                      void appAlert(`[링크 이동 테스트]\n${popup.link} 로 이동합니다.`);
-                    }}
-                    className="w-full py-3 md:py-3.5 bg-deepgreen text-white rounded-xl md:rounded-2xl font-bold shadow-lg hover:bg-gold-600 transition transform active:scale-95 text-sm"
-                  >
-                    자세히 보기
-                  </button>
-                )}
-                <button 
-                  type="button"
-                  onClick={() => setShowPopupLivePreview(false)}
-                  className="w-full py-3 md:py-3.5 bg-gray-100 text-gray-600 rounded-xl md:rounded-2xl font-bold hover:bg-gray-200 transition text-sm cursor-pointer"
-                >
-                  미리보기 닫기
-                </button>
-              </div>
-            </div>
+            <WelcomePopupCard
+              popup={popup}
+              isPreview={true}
+              onClose={() => setShowPopupLivePreview(false)}
+              onQuoteAction={() => {
+                const link = (popup.link || '').trim();
+                void appAlert(
+                  link
+                    ? `[링크 이동 테스트]\n${link} 로 이동합니다.`
+                    : '[견적 문의 이동 테스트]\n"여행 만들기" 맞춤 견적 섹션으로 이동합니다.'
+                );
+              }}
+            />
           </div>
         </div>
       )}

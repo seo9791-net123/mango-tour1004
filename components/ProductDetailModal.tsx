@@ -29,7 +29,9 @@ import {
   getItineraryDayTitle,
   getProductBookingNoticeItems,
   getProductCorePointSections,
+  getProductDisplayPricing,
   getProductGolfCourseItems,
+  getProductGroupBenefitNotice,
   getProductHashtags,
   getProductHighlights,
   getProductStructuredExclusions,
@@ -203,7 +205,9 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
     setExpandedDays(next);
   };
 
-  const unitPriceUSD = Math.max(0, Number(product.price ?? (product as any).price_usd ?? 0) || 0);
+  const pricing = useMemo(() => getProductDisplayPricing(product), [product]);
+  const groupBenefitNotice = useMemo(() => getProductGroupBenefitNotice(product), [product]);
+  const unitPriceUSD = pricing.displayPriceUSD;
   const unitPriceKRW = Math.round(unitPriceUSD * USD_TO_KRW);
   const totalUSD = unitPriceUSD * adultCount;
   const totalKRW = Math.round(totalUSD * USD_TO_KRW);
@@ -263,6 +267,20 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
         className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-7 pb-14 md:pb-16"
         style={{ paddingBottom: 'calc(3.5rem + env(safe-area-inset-bottom, 0px))' }}
       >
+        {/* 유형별 단체 혜택 안내 박스 */}
+        <div className="px-3.5 pt-3 pb-1 md:px-0 md:pt-0 md:mb-4">
+          <div
+            role="note"
+            className={`rounded-2xl border px-4 py-3 text-xs sm:text-[13px] font-semibold leading-relaxed break-keep shadow-2xs ${
+              groupBenefitNotice.isGolf
+                ? 'bg-[#ECFDF5] border-[#0A7E54]/20 text-[#065F46]'
+                : 'bg-amber-50/90 border-amber-200 text-amber-950'
+            }`}
+          >
+            {groupBenefitNotice.message}
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,7fr)_minmax(320px,3fr)] gap-3.5 sm:gap-5 lg:gap-7 items-start">
           {/* LEFT 70% - TOP: Title, Hashtags, Gallery & Key Summary Icon Bar */}
           <section className="lg:col-start-1 lg:col-end-2 min-w-0 bg-white rounded-none md:rounded-3xl border-b md:border border-black/[0.07] p-4 sm:p-6 lg:p-8 shadow-none md:shadow-xs">
@@ -364,12 +382,17 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
 
               {/* 1인 기준 단가 */}
               <div className="flex items-baseline justify-between gap-3">
-                <span className="text-xs sm:text-[13px] font-semibold text-[#5A5A60]">
-                  1인 기준 단가
-                </span>
+                <div>
+                  <span className="text-xs sm:text-[13px] font-semibold text-[#5A5A60] block">
+                    1인 기준 단가
+                  </span>
+                  <span className="block text-[11px] font-medium text-[#727278]">
+                    {pricing.compactBasisLabel}
+                  </span>
+                </div>
                 <div className="text-right tabular-nums">
                   <span className="text-base sm:text-lg font-extrabold text-gray-900">
-                    ${unitPriceUSD.toLocaleString()} USD
+                    ${unitPriceUSD.toLocaleString()}~ USD
                   </span>
                   <span className="block text-[11px] font-medium text-[#727278]">
                     약 {unitPriceKRW.toLocaleString()}원 / 1인

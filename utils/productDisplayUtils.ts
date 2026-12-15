@@ -4,6 +4,7 @@ import {
   ProductCorePoints,
   ProductHighlightIconKey,
   ProductItineraryDay,
+  ProductTypeFilterTag,
 } from '../types';
 import { stripHtmlToPlainText } from './richTextUtils';
 
@@ -143,7 +144,116 @@ export const normalizeProductFiveStarText = <T extends Product>(product: T): T =
         }))
       : product.costItems,
   };
+  next.categories = getProductCategories(next);
   return next as T;
+};
+
+const getProductTitleAndDescriptionText = (product: Product): string => {
+  const plainDesc = stripHtmlToPlainText(product.description || product.detailContent || '');
+  const hashtagsText = Array.isArray(product.hashtags) ? product.hashtags.join(' ') : '';
+  return `${product.title || ''} ${plainDesc} ${hashtagsText}`.trim();
+};
+
+const MULTI_GROUP_KEYWORD_REGEX = /비즈니스|비지니스|의전|동호회|VIP|풀빌라|독채/i;
+const ENTERPRISE_GROUP_KEYWORD_REGEX = /단체|워크숍|워크샵|기업/;
+const FAMILY_PRIVATE_KEYWORD_REGEX = /대가족|가족|프라이빗|단독/;
+
+export const getProductCategories = (product: Product): ProductTypeFilterTag[] => {
+  const tags = new Set<ProductTypeFilterTag>();
+  if (product.type === 'golf' || product.type === 'tour' || product.type === 'hotel') {
+    tags.add(product.type);
+  }
+  if (Array.isArray(product.categories)) {
+    product.categories.forEach((cat) => {
+      if (cat === 'golf' || cat === 'group' || cat === 'family' || cat === 'tour' || cat === 'hotel') {
+        tags.add(cat);
+      }
+    });
+  }
+
+  const text = getProductTitleAndDescriptionText(product);
+  if (MULTI_GROUP_KEYWORD_REGEX.test(text)) {
+    tags.add('group');
+    tags.add('family');
+  }
+  if (ENTERPRISE_GROUP_KEYWORD_REGEX.test(text)) {
+    tags.add('group');
+  }
+  if (FAMILY_PRIVATE_KEYWORD_REGEX.test(text)) {
+    tags.add('family');
+  }
+
+  return Array.from(tags);
+};
+
+export interface ProductGroupBadgeInfo {
+  label: '단체추천' | '8인↑특가';
+  variant: 'blue' | 'orange';
+}
+
+export const getProductGroupBadge = (product: Product): ProductGroupBadgeInfo | null => {
+  const text = getProductTitleAndDescriptionText(product);
+  if (/풀빌라|독채/.test(text)) {
+    return { label: '8인↑특가', variant: 'orange' };
+  }
+  if (/비즈니스|비지니스|동호회/.test(text)) {
+    return { label: '단체추천', variant: 'blue' };
+  }
+  return null;
+};
+
+export interface ProductDisplayPricing {
+  originalPriceUSD: number;
+  displayPriceUSD: number;
+  isGroupDiscounted: boolean;
+  unitBasisText: string;
+  compactBasisLabel: string;
+}
+
+export const getProductDisplayPricing = (product: Product): ProductDisplayPricing => {
+  const raw = Math.max(0, Number(product.price ?? (product as any).price_usd ?? 0) || 0);
+  if (product.type === 'golf') {
+    return {
+      originalPriceUSD: Math.round(raw),
+      displayPriceUSD: Math.round(raw),
+      isGroupDiscounted: false,
+      unitBasisText: '/ 1인 (4인 1팀 기준)',
+      compactBasisLabel: '1인 (4인 1팀 기준)',
+    };
+  }
+
+  const discounted =
+    raw >= 50
+      ? Math.round((raw * 0.8) / 10) * 10
+      : Math.round(raw * 0.8);
+
+  return {
+    originalPriceUSD: Math.round(raw),
+    displayPriceUSD: discounted,
+    isGroupDiscounted: discounted < raw,
+    unitBasisText: '/ 1인 (8인 단체 출발 기준)',
+    compactBasisLabel: '1인 (8인 단체 출발 기준)',
+  };
+};
+
+export interface ProductGroupBenefitNotice {
+  isGolf: boolean;
+  message: string;
+}
+
+export const getProductGroupBenefitNotice = (product: Product): ProductGroupBenefitNotice => {
+  if (product.type === 'golf') {
+    return {
+      isGolf: true,
+      message:
+        '⛳ 본 요금은 4인(1팀) 기준입니다. 8인(2팀) 이상 예약 시 16인승 리무진 업그레이드, 12인(3팀) 이상 예약 시 총무님 1인 지상비 50% 할인 혜택을 드립니다.',
+    };
+  }
+  return {
+    isGolf: false,
+    message:
+      '🚐 인원수가 늘어날수록 1인당 차량·가이드 비용이 대폭 절감됩니다. 정확한 인원수(8인/12인/16인 등)를 남겨주시면 24시간 내 공식 단체 견적서를 발송해 드립니다.',
+  };
 };
 
 export const HIGHLIGHT_ICON_OPTIONS: Array<{
@@ -405,7 +515,7 @@ export const getProductStructuredInclusions = (
   }
   if (buckets['식사/기타'].length === 0) {
     buckets['식사/기타'].push(
-      '전 일정 호텔 조식 뷔페 포함',
+      '전 일정 식사 포함 (호텔 조식 및 일정 내 중식·석식)',
       '노쇼핑 · 노옵션 프리미엄 VIP 케어 서비스'
     );
   }
@@ -445,7 +555,7 @@ export const getProductStructuredExclusions = (
     category: '식사/기타',
     items: [
       '왕복 국제선 항공권 (개별 발권 또는 최저가 실시간 발권 대행)',
-      '포함 식사 외 개인 석식·주류 및 개인 경비, 해외 여행자 보험',
+      '개인 주류·음료 및 개인 경비, 해외 여행자 보험',
     ],
   });
 

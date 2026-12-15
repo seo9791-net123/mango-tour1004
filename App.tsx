@@ -36,10 +36,10 @@ import { fetchProductsFromCsvSheet, getProductsSheetUrl, mergeProductsWithSupaba
 import { updateSupabaseCredentials, clearAdminSessionToken, isSupabaseConfigured } from './services/supabaseClient';
 import { setCloudinaryConfig, getCloudinaryConfig } from './services/uploadService';
 import { debounce } from './utils/debounce';
-import { getFreshImageUrl } from './utils/imageUtils';
 import { normalizeProductFiveStarText, replaceFiveStarWithLuxuryHotel } from './utils/productDisplayUtils';
 import CustomDialogHost from './components/CustomDialogHost';
 import BackButton from './components/BackButton';
+import WelcomePopupModal from './components/WelcomePopupModal';
 import { appAlert } from './services/dialogService';
 
 const App: React.FC = () => {
@@ -2081,58 +2081,23 @@ const App: React.FC = () => {
       />
 
       {/* Popup Notification */}
-      {showPopup && popup.isActive && (
-        <div className="no-print fixed inset-0 z-[9999] flex items-center justify-center p-4 pt-safe pb-safe bg-black/45 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white rounded-[20px] overflow-hidden shadow-2xl w-[80%] md:w-full md:max-w-sm max-h-[80dvh] md:max-h-[90dvh] h-auto flex flex-col animate-scale-in overflow-y-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
-            {popup.image && (
-              <div className={`relative shrink-0 overflow-hidden bg-gray-950 flex items-center justify-center ${
-                popup.imageHeight === 'compact' ? 'h-36 md:h-48' :
-                popup.imageHeight === 'large' ? 'h-60 md:h-80' :
-                popup.imageHeight === 'auto' ? 'min-h-[160px] max-h-[300px] md:min-h-[200px] md:max-h-[380px] h-auto' :
-                popup.imageHeight === 'medium' ? 'h-48 md:h-64' :
-                'aspect-video w-full'
-              }`}>
-                <img
-                  src={getFreshImageUrl(popup.image)}
-                  alt=""
-                  aria-hidden="true"
-                  className="absolute inset-0 w-full h-full object-cover filter blur-2xl opacity-45 scale-125 pointer-events-none"
-                />
-                <img
-                  src={getFreshImageUrl(popup.image)}
-                  className={`relative z-10 max-h-full max-w-full duration-300 ${
-                    popup.imageFit === 'cover' ? 'w-full h-full object-cover' : 'object-contain'
-                  }`}
-                  alt={popup.title || 'Notification'}
-                />
-              </div>
-            )}
-            <div className="p-5 md:p-6 space-y-3 md:space-y-4">
-              {!popup.image && <h3 className="text-gray-900 font-bold tracking-tight text-lg md:text-xl">{popup.title}</h3>}
-              <p className="text-[#3A3A3C] text-xs md:text-sm leading-relaxed whitespace-pre-line">{popup.content}</p>
-              
-              <div className="pt-2 flex flex-col gap-2">
-                {popup.link && (
-                  <button 
-                    type="button"
-                    onClick={() => { window.open(popup.link, '_blank'); setShowPopup(false); sessionStorage.setItem('mango_popup_closed', 'true'); }}
-                    className="w-full py-3.5 bg-[#0A7E54] text-white rounded-2xl font-bold text-sm md:text-base shadow-sm hover:bg-[#086945] transition-all duration-200 active:scale-95 cursor-pointer"
-                  >
-                    자세히 보기
-                  </button>
-                )}
-                <button 
-                  type="button"
-                  onClick={() => { setShowPopup(false); sessionStorage.setItem('mango_popup_closed', 'true'); }}
-                  className="w-full py-3 bg-[#F2F2F7] text-[#3A3A3C] rounded-2xl font-semibold text-sm md:text-base hover:bg-gray-200 transition-all duration-200 active:scale-95 cursor-pointer"
-                >
-                  닫기
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <WelcomePopupModal
+        isOpen={showPopup}
+        popup={popup}
+        onClose={() => {
+          setShowPopup(false);
+          sessionStorage.setItem('mango_popup_closed', 'true');
+        }}
+        onQuoteAction={() => {
+          const hasExternalLink = /^https?:\/\//i.test((popup.link || '').trim());
+          setShowPopup(false);
+          sessionStorage.setItem('mango_popup_closed', 'true');
+          if (!hasExternalLink) {
+            handleMenuClick('여행 만들기');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        }}
+      />
 
       {detailProduct && (
         <ProductDetailModal

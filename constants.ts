@@ -636,8 +636,12 @@ export const VERIFIED_IMAGE_PRESETS: VerifiedImagePreset[] = [
 
 export const INITIAL_POPUP: PopupNotification = {
   id: 'p1',
-  title: 'MANGO TOUR 공지사항',
-  content: '베트남 남부 명문 골프 투어 및 VIP 의전 서비스 전문 MANGO TOUR에 오신 것을 환영합니다.',
+  title: '우리 일행끼리만 프라이빗하게! 베트남 남부 단독·단체 맞춤 투어',
+  content:
+    '호치민 · 붕따우 · 달랏 · 나짱 명문 골프 & 프라이빗 휴양, 인원과 예산에 딱 맞춰 설계해 드립니다.\n\n' +
+    '✓ 8인 이상 단체·동호회·기업 워크숍 별도 특별 할인가 적용\n' +
+    '✓ 조인 없는 우리 팀 전용 최고급 리무진 & 한국어 VIP 의전\n' +
+    '✓ 총무님·담당자님을 위한 24시간 내 공식 일정표 및 견적서 발송',
   isActive: false,
   image: 'https://images.unsplash.com/photo-1628753232870-6da09a967c9c?q=80&w=800',
   imageFit: 'contain',

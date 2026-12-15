@@ -3,11 +3,12 @@ import { ShieldCheck } from 'lucide-react';
 import { Product } from '../types';
 import { COMPANY_INFO } from '../constants';
 import A4QuotationDocument, { CostItem, ItineraryDay, ReservationNoticeData } from './A4QuotationDocument';
-import { getTravelDays, calculateCostItemTotal } from '../utils/costBreakdownUtils';
+import { getTravelDays, getServiceDays, calculateCostItemTotal } from '../utils/costBreakdownUtils';
 import { generateQuotationPdf } from '../utils/quotationExportUtils';
 import { extractReadableErrorMessage, submitQuotationWithPdf } from '../services/quotationSubmitService';
 import { useQuotationMobileLock } from '../utils/useQuotationMobileLock';
 import { stripHtmlToPlainText } from '../utils/richTextUtils';
+import { getProductGroupBenefitNotice } from '../utils/productDisplayUtils';
 
 interface Props {
   product: Product;
@@ -85,7 +86,8 @@ const QuotationModal: React.FC<Props> = ({
   if (!product) return null;
 
   const USD_TO_KRW = 1360;
-  const travelDays = getTravelDays(product.duration, product.itinerary);
+  const totalTravelDays = getTravelDays(product.duration, product.itinerary);
+  const serviceDays = getServiceDays(product.duration, product.itinerary);
 
   // Construct detailed cost items matching user's PDF sample or admin-configured items
   let costItems: CostItem[] = [];
@@ -103,7 +105,7 @@ const QuotationModal: React.FC<Props> = ({
           ? { ...item, amountUSD: 500 }
           : item;
 
-      const calc = calculateCostItemTotal(normalizedItem, personCount, travelDays);
+      const calc = calculateCostItemTotal(normalizedItem, personCount, serviceDays, totalTravelDays);
 
       costItems.push({
         category: normalizedItem.category,
@@ -141,11 +143,11 @@ const QuotationModal: React.FC<Props> = ({
     // If includeGuide is checked but not in product.costItems, add it
     if (includeGuide && !costItems.some(i => i.category.includes('가이드'))) {
       const guideCount = Math.max(1, Math.ceil(personCount / 16));
-      const guideTotalUSD = 120 * travelDays * guideCount;
+      const guideTotalUSD = 120 * serviceDays * guideCount;
       costItems.push({
         category: '가이드',
         detail: '한국어 전문 가이드 전 일정 단독 동행 케어 (1일 $120 기준)',
-        quantity: `${guideCount}명 (${travelDays}일간)`,
+        quantity: `${guideCount}명 (${serviceDays}일간)`,
         amountUSD: guideTotalUSD,
         amountKRW: guideTotalUSD * USD_TO_KRW,
       });
@@ -159,8 +161,8 @@ const QuotationModal: React.FC<Props> = ({
     const flightUSD = 500 * personCount;
     const golfUSD = Math.round(basePriceUSD * 0.45 * personCount);
     const hotelUSD = Math.round(basePriceUSD * 0.35 * personCount);
-    const vehicleUSD = 100 * travelDays * vehicleCount;
-    const guideUSD = 120 * travelDays * guideCount;
+    const vehicleUSD = 100 * serviceDays * vehicleCount;
+    const guideUSD = 120 * serviceDays * guideCount;
 
     costItems = [
       {
@@ -189,7 +191,7 @@ const QuotationModal: React.FC<Props> = ({
       {
         category: '투어/차량',
         detail: '전 일정 단독 VIP 7인승 전용 리무진 밴 (공항 픽업/샌딩 + 골프장 + 시내 전용 기사/유류비 포함)',
-        quantity: `${vehicleCount}대 (전일정 ${travelDays}일)`,
+        quantity: `${vehicleCount}대 (${serviceDays}일 기준)`,
         amountKRW: vehicleUSD * USD_TO_KRW,
         amountUSD: vehicleUSD,
       },
@@ -199,7 +201,7 @@ const QuotationModal: React.FC<Props> = ({
       costItems.push({
         category: '가이드',
         detail: '한국어 전문 가이드 전 일정 단독 동행 케어 (1일 $120 기준)',
-        quantity: `${guideCount}명 (${travelDays}일간)`,
+        quantity: `${guideCount}명 (${serviceDays}일간)`,
         amountKRW: guideUSD * USD_TO_KRW,
         amountUSD: guideUSD,
       });
@@ -458,7 +460,7 @@ const QuotationModal: React.FC<Props> = ({
         '',
         '[2. 정식 A4 견적서 요약 내역]',
         `• 투어명: ${product.title}`,
-        `• 여행 지역 / 일정: ${product.location} / ${product.duration} (총 ${travelDays}일 일정)`,
+        `• 여행 지역 / 일정: ${product.location} / ${product.duration} (총 ${totalTravelDays}일 일정 / 차량·가이드 ${serviceDays}일 기준)`,
         `• ${product.type === 'golf' ? '라운딩 골프장' : '여행/투어 구성'}: ${golfOrTourSummary}`,
         `• 항공권: ${flightSummary}`,
         `• 숙박: ${accommodationSummary}`,
@@ -635,7 +637,7 @@ const QuotationModal: React.FC<Props> = ({
                 onChange={(e) => setPersonCount(Number(e.target.value))}
                 className="bg-white border border-gray-300 rounded px-1.5 py-0.5 text-xs font-bold outline-none cursor-pointer"
               >
-                {[1, 2, 3, 4, 5, 6, 7, 8, 12, 16].map((n) => (
+                {[1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 20].map((n) => (
                   <option key={n} value={n}>{n}인</option>
                 ))}
               </select>
@@ -740,6 +742,24 @@ const QuotationModal: React.FC<Props> = ({
             touchAction: 'pan-y',
           }}
         >
+          {(() => {
+            const benefitNotice = getProductGroupBenefitNotice(product);
+            return (
+              <div className="no-print max-w-[794px] mx-auto px-3 pt-3 md:px-0 md:pt-0 mb-3 md:mb-4">
+                <div
+                  role="note"
+                  className={`rounded-2xl border px-4 py-3 text-xs sm:text-[13px] font-semibold leading-relaxed break-keep shadow-2xs ${
+                    benefitNotice.isGolf
+                      ? 'bg-[#ECFDF5] border-[#0A7E54]/20 text-[#065F46]'
+                      : 'bg-amber-50/90 border-amber-200 text-amber-950'
+                  }`}
+                >
+                  {benefitNotice.message}
+                </div>
+              </div>
+            );
+          })()}
+
           <A4QuotationDocument
             customerName={inquiryName.trim() || customerName}
             customerContact={inquiryContact.trim() || undefined}

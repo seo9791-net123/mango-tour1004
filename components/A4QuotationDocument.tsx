@@ -333,6 +333,8 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
     }
     if (mealCost) {
       includedList.push(`포함 식사 (${sanitizeNoticeField(mealCost.detail)})`);
+    } else if (!costItems.some(isMealItem)) {
+      includedList.push('식사 (전 일정 포함)');
     }
     // Include any additional checked items (e.g., 지역 운영 수배비 등)
     selectedCostItems.forEach((item) => {
@@ -406,9 +408,9 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
     });
 
     if (isGolfTrip) {
-      excludedList.push('골프 캐디팁 및 운전기사 팁, 개인 매너팁, 포함 외 식사·음료 비용');
+      excludedList.push('골프 캐디팁 및 운전기사 팁, 개인 매너팁, 개인 주류·음료 및 개인 경비');
     } else {
-      excludedList.push('운전기사 팁, 개인 매너팁, 포함 외 식사·음료 및 개인 경비');
+      excludedList.push('운전기사 팁, 개인 매너팁, 개인 주류·음료 및 개인 경비');
     }
 
     return {

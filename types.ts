@@ -61,6 +61,8 @@ export interface ProductBookingNotices {
   roundingNotice?: string;
 }
 
+export type ProductTypeFilterTag = 'golf' | 'group' | 'family' | 'tour' | 'hotel';
+
 export interface Product {
   id: string;
   title: string;
@@ -70,6 +72,7 @@ export interface Product {
   location: string;
   duration: string;
   type: 'golf' | 'tour' | 'hotel';
+  categories?: ProductTypeFilterTag[]; // 자동 분석 다중 태그 (골프, 동호회·기업단체, 대가족·프라이빗, 관광, 호텔&빌라)
   itinerary?: ProductItineraryDay[];
   detailImages?: string[];
   detailContent?: string;

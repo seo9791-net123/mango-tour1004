@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Product } from '../types';
 import { getFreshImageUrl } from '../utils/imageUtils';
+import { getProductDisplayPricing, getProductGroupBadge } from '../utils/productDisplayUtils';
 import { stripHtmlToPlainText } from '../utils/richTextUtils';
 
 interface Props {
@@ -132,6 +133,8 @@ const HomeFeaturedProducts: React.FC<Props> = ({
             const coreTag = extractCoreTag(product);
             const isBroken = Boolean(failedImages[product.id]);
             const resolvedImage = getFreshImageUrl(product.image);
+            const groupBadge = getProductGroupBadge(product);
+            const pricing = getProductDisplayPricing(product);
 
             return (
               <button
@@ -167,6 +170,17 @@ const HomeFeaturedProducts: React.FC<Props> = ({
                       </span>
                     </div>
                   )}
+                  {groupBadge && (
+                    <span
+                      className={`absolute top-2.5 left-2.5 text-white text-[10.5px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap shadow-xs backdrop-blur-md ${
+                        groupBadge.variant === 'orange'
+                          ? 'bg-orange-500/95'
+                          : 'bg-blue-600/90'
+                      }`}
+                    >
+                      {groupBadge.label}
+                    </span>
+                  )}
                 </div>
 
                 {/* Card Body */}
@@ -200,12 +214,12 @@ const HomeFeaturedProducts: React.FC<Props> = ({
                   {/* Bottom Price & Action */}
                   <div className="mt-auto pt-2.5 border-t border-black/[0.06] flex items-baseline justify-between gap-2 w-full">
                     <div className="min-w-0">
-                      <span className="block text-[10px] sm:text-[11px] font-medium text-[#727278] leading-none mb-0.5">
-                        1인 시작가
+                      <span className="block text-[10px] sm:text-[11px] font-medium text-[#727278] leading-none mb-0.5 truncate">
+                        {pricing.compactBasisLabel}
                       </span>
                       <span className="text-[15px] sm:text-base font-extrabold text-[#0A7E54] tabular-nums whitespace-nowrap">
-                        ${Number(product.price || 0).toLocaleString()}{' '}
-                        <span className="text-[11px] font-semibold text-[#727278]">USD~</span>
+                        ${pricing.displayPriceUSD.toLocaleString()}~{' '}
+                        <span className="text-[11px] font-semibold text-[#727278]">USD</span>
                       </span>
                     </div>
                     <span className="text-xs font-bold text-[#0A7E54] whitespace-nowrap shrink-0 group-hover:translate-x-0.5 transition-transform">

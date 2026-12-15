@@ -1,9 +1,14 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Product, PageSection, RecommendedDiscountPopup } from '../types';
+import { Product, PageSection, ProductTypeFilterTag, RecommendedDiscountPopup } from '../types';
 import SectionDetailModal from './SectionDetailModal';
 import { getFreshImageUrl } from '../utils/imageUtils';
-import { getConciseProductSummary } from '../utils/productDisplayUtils';
+import {
+  getConciseProductSummary,
+  getProductCategories,
+  getProductDisplayPricing,
+  getProductGroupBadge,
+} from '../utils/productDisplayUtils';
 import { appConfirm } from '../services/dialogService';
 import RecommendedDiscountModal, {
   isDiscountPopupHiddenToday,
@@ -23,7 +28,7 @@ interface Props {
 }
 
 type DurationFilterKey = '전체' | '3박 5일' | '4박 6일' | '5박 7일';
-type TypeFilterKey = '전체' | 'golf' | 'tour' | 'hotel';
+type TypeFilterKey = '전체' | ProductTypeFilterTag;
 
 const normalizeDuration = (duration?: string): string =>
   (duration || '').replace(/\s+/g, '');
@@ -43,7 +48,9 @@ const TYPE_OPTIONS: Array<{
   label: string;
 }> = [
   { key: '전체', label: '전체 유형' },
-  { key: 'golf', label: '골프' },
+  { key: 'golf', label: '골프(4인↑)' },
+  { key: 'group', label: '동호회·기업단체(8인↑)' },
+  { key: 'family', label: '대가족·프라이빗' },
   { key: 'tour', label: '관광' },
   { key: 'hotel', label: '호텔&빌라' },
 ];
@@ -97,18 +104,17 @@ const CategoryPage: React.FC<Props> = ({
   onReqLogin,
   recommendedDiscountPopup
 }) => {
+  const isRecommendedCategory = category === '추천 상품';
+  const defaultDuration: DurationFilterKey = isRecommendedCategory ? '3박 5일' : '전체';
+
   const [selectedDetail, setSelectedDetail] = useState<PageSection | null>(null);
-  const [selectedDuration, setSelectedDuration] = useState<DurationFilterKey>('전체');
-  const [selectedRegion, setSelectedRegion] = useState<string>('전체');
+  const [selectedDuration, setSelectedDuration] = useState<DurationFilterKey>(defaultDuration);
   const [selectedType, setSelectedType] = useState<TypeFilterKey>('전체');
   const [showDiscountPopup, setShowDiscountPopup] = useState(false);
 
-  const isRecommendedCategory = category === '추천 상품';
-
   // Reset filters when entering or changing category & check discount popup
   useEffect(() => {
-    setSelectedDuration('전체');
-    setSelectedRegion('전체');
+    setSelectedDuration(category === '추천 상품' ? '3박 5일' : '전체');
     setSelectedType('전체');
     if (
       category === '추천 상품' &&
@@ -142,17 +148,6 @@ const CategoryPage: React.FC<Props> = ({
     };
   }, [selectedDetail, showDiscountPopup]);
 
-  const regionOptions = useMemo(() => {
-    const uniqueRegions = Array.from(
-      new Set(
-        products
-          .map((p) => (p.location || '').trim())
-          .filter((loc) => loc.length > 0)
-      )
-    );
-    return ['전체', ...uniqueRegions];
-  }, [products]);
-
   const filteredProducts = useMemo(() => {
     return products.filter((p) => {
       if (selectedDuration !== '전체') {
@@ -160,28 +155,22 @@ const CategoryPage: React.FC<Props> = ({
           return false;
         }
       }
-      if (selectedRegion !== '전체') {
-        if ((p.location || '').trim() !== selectedRegion) {
-          return false;
-        }
-      }
       if (isRecommendedCategory && selectedType !== '전체') {
-        if (p.type !== selectedType) {
+        const productTags = getProductCategories(p);
+        if (!productTags.includes(selectedType)) {
           return false;
         }
       }
       return true;
     });
-  }, [products, isRecommendedCategory, selectedDuration, selectedRegion, selectedType]);
+  }, [products, isRecommendedCategory, selectedDuration, selectedType]);
 
   const hasActiveFilters =
-    selectedDuration !== '전체' ||
-    selectedRegion !== '전체' ||
+    selectedDuration !== defaultDuration ||
     (isRecommendedCategory && selectedType !== '전체');
 
   const handleResetFilters = () => {
-    setSelectedDuration('전체');
-    setSelectedRegion('전체');
+    setSelectedDuration(defaultDuration);
     setSelectedType('전체');
   };
 
@@ -210,7 +199,7 @@ const CategoryPage: React.FC<Props> = ({
   return (
     <div className="pt-0 md:pt-3 pb-0 bg-[#F2F2F7]">
       <div className="max-w-7xl mx-auto px-0 md:px-4">
-        {/* Header: Duration / Region / Type Filters + Title */}
+        {/* Header: Duration / Type Filters + Title */}
         <div className="flex flex-col gap-3 mb-3 md:mb-5 px-3 md:px-0 pt-2.5 md:pt-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base xs:text-lg sm:text-xl font-extrabold tracking-tight text-gray-900 flex items-center gap-2">
@@ -229,6 +218,15 @@ const CategoryPage: React.FC<Props> = ({
               </button>
             )}
           </div>
+
+          {isRecommendedCategory && (
+            <div
+              role="note"
+              className="rounded-2xl bg-[#ECFDF5] border border-[#0A7E54]/20 px-3.5 py-2.5 sm:px-4 sm:py-3 text-xs sm:text-[13px] font-semibold text-[#065F46] leading-relaxed break-keep shadow-2xs"
+            >
+              📢 8인 이상 골프 동호회 · 기업 워크숍 · 대가족 단독 투어 예약 시 전용 리무진 무료 업그레이드 및 별도 단체 할인가가 적용됩니다.
+            </div>
+          )}
 
           {/* 1. Duration Segmented Tabs (전체, 3박 5일, 4박 6일, 5박 7일) */}
           <div
@@ -268,54 +266,29 @@ const CategoryPage: React.FC<Props> = ({
             })}
           </div>
 
-          {/* 2. Region & Type Filters */}
-          {(regionOptions.length > 1 || isRecommendedCategory) && (
-            <div className="bg-white rounded-2xl border border-black/[0.06] p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 shadow-xs">
-              {regionOptions.length > 1 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5 sm:pb-0">
-                  <span className="text-[11px] font-bold text-[#8E8E93] shrink-0 mr-1">지역</span>
-                  {regionOptions.map((region) => {
-                    const active = selectedRegion === region;
-                    return (
-                      <button
-                        key={region}
-                        type="button"
-                        onClick={() => setSelectedRegion(region)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
-                          active
-                            ? 'bg-[#0A7E54] text-white'
-                            : 'bg-[#F2F2F7] text-[#3A3A3C] hover:bg-[#ECFDF5] hover:text-[#0A7E54]'
-                        }`}
-                      >
-                        {region === '전체' ? '전체 지역' : region}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {isRecommendedCategory && (
-                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide sm:border-l sm:border-black/[0.08] sm:pl-4 pb-0.5 sm:pb-0">
-                  <span className="text-[11px] font-bold text-[#8E8E93] shrink-0 mr-1">유형</span>
-                  {TYPE_OPTIONS.map((t) => {
-                    const active = selectedType === t.key;
-                    return (
-                      <button
-                        key={t.key}
-                        type="button"
-                        onClick={() => setSelectedType(t.key)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
-                          active
-                            ? 'bg-gray-900 text-white'
-                            : 'bg-[#F2F2F7] text-[#3A3A3C] hover:bg-gray-200'
-                        }`}
-                      >
-                        {t.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+          {/* 2. Type Filter */}
+          {isRecommendedCategory && (
+            <div className="bg-white rounded-2xl border border-black/[0.06] p-3 sm:p-3.5 shadow-xs">
+              <div className="flex items-center gap-1.5 overflow-x-auto sm:overflow-visible sm:flex-wrap scrollbar-hide pb-0.5 sm:pb-0">
+                <span className="text-[11px] font-bold text-[#8E8E93] shrink-0 mr-1">유형</span>
+                {TYPE_OPTIONS.map((t) => {
+                  const active = selectedType === t.key;
+                  return (
+                    <button
+                      key={t.key}
+                      type="button"
+                      onClick={() => setSelectedType(t.key)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
+                        active
+                          ? 'bg-gray-900 text-white'
+                          : 'bg-[#F2F2F7] text-[#3A3A3C] hover:bg-gray-200'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
@@ -348,12 +321,15 @@ const CategoryPage: React.FC<Props> = ({
             <p className="text-xs text-[#8E8E93] mt-1">
               {products.length === 0
                 ? '구글 시트(VITE_PRODUCTS_SHEET_URL) 상품 데이터를 확인하거나 카카오톡 채널로 문의해 주세요.'
-                : '다른 일정, 지역 또는 유형을 선택하시거나 필터를 초기화해 주세요.'}
+                : '다른 일정 또는 유형을 선택하시거나 필터를 초기화해 주세요.'}
             </p>
-            {hasActiveFilters && (
+            {(selectedDuration !== '전체' || (isRecommendedCategory && selectedType !== '전체')) && (
               <button
                 type="button"
-                onClick={handleResetFilters}
+                onClick={() => {
+                  setSelectedDuration('전체');
+                  setSelectedType('전체');
+                }}
                 className="mt-4 px-4 py-2 rounded-xl bg-[#0A7E54] text-white text-xs font-bold hover:bg-[#086945] transition cursor-pointer"
               >
                 전체 상품 보기
@@ -362,76 +338,96 @@ const CategoryPage: React.FC<Props> = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 min-[769px]:grid-cols-3 lg:grid-cols-4 gap-2.5 md:gap-4 min-[769px]:gap-5">
-            {filteredProducts.map(product => (
-              <div key={product.id} className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm overflow-hidden group hover:shadow-md transition-all duration-200 flex flex-col">
-                <button
-                  type="button"
-                  onClick={() => handlePreviewClick(product)}
-                  className="relative h-44 xs:h-48 w-full overflow-hidden bg-gray-100 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A7E54]"
-                  aria-label={`${product.title} 상세 보기`}
-                >
-                  <img 
-                    src={getFreshImageUrl(product.image)} 
-                    alt={product.title} 
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    onError={(e) => {
-                      const img = e.currentTarget as HTMLImageElement;
-                      if (!img.dataset.fallbackApplied) {
-                        img.dataset.fallbackApplied = '1';
-                        img.src = getFreshImageUrl('/images/products/hcm-golf-day.jpg');
-                      }
-                    }}
-                    className="w-full h-full object-cover group-hover:scale-105 transition duration-500" 
-                  />
-                  {product.duration && (
-                    <div className="absolute top-3 right-3 bg-black/55 backdrop-blur-md text-white text-[11px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">
-                      {product.duration}
-                    </div>
-                  )}
-                </button>
-                <div className="p-4 sm:p-5 flex flex-col flex-1">
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="text-xs text-[#0A7E54] font-bold tracking-tight whitespace-nowrap">{product.location}</span>
-                    <span className="text-[11px] font-semibold text-[#8E8E93] whitespace-nowrap">
-                      {product.type === 'golf' ? '골프' : product.type === 'tour' ? '관광' : '호텔&빌라'}
-                    </span>
-                  </div>
-                  <h3 className="font-bold tracking-tight text-base xs:text-lg mb-1.5 text-gray-900 line-clamp-2 leading-snug">
-                    <button
-                      type="button"
-                      onClick={() => handlePreviewClick(product)}
-                      className="text-left hover:text-[#0A7E54] transition-colors cursor-pointer"
-                    >
-                      {product.title}
-                    </button>
-                  </h3>
-                  <p className="text-[#3A3A3C] text-xs xs:text-sm font-normal mb-3.5 line-clamp-2 leading-relaxed flex-1">{getConciseProductSummary(product.description)}</p>
-                  
-                  <div className="flex flex-col gap-2.5 mt-auto border-t border-black/[0.06] pt-3.5">
-                    <div className="flex justify-between items-center gap-2">
-                      <span className="font-extrabold text-base xs:text-lg text-[#0A7E54] tabular-nums whitespace-nowrap">
-                        ${product.price.toLocaleString()} <span className="text-xs font-semibold text-[#8E8E93]">USD~</span>
+            {filteredProducts.map((product) => {
+              const groupBadge = getProductGroupBadge(product);
+              const pricing = getProductDisplayPricing(product);
+              return (
+                <div key={product.id} className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm overflow-hidden group hover:shadow-md transition-all duration-200 flex flex-col">
+                  <button
+                    type="button"
+                    onClick={() => handlePreviewClick(product)}
+                    className="relative h-44 xs:h-48 w-full overflow-hidden bg-gray-100 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A7E54]"
+                    aria-label={`${product.title} 상세 보기`}
+                  >
+                    <img
+                      src={getFreshImageUrl(product.image)}
+                      alt={product.title}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        const img = e.currentTarget as HTMLImageElement;
+                        if (!img.dataset.fallbackApplied) {
+                          img.dataset.fallbackApplied = '1';
+                          img.src = getFreshImageUrl('/images/products/hcm-golf-day.jpg');
+                        }
+                      }}
+                      className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
+                    />
+                    {groupBadge && (
+                      <div
+                        className={`absolute top-3 left-3 text-white text-[11px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap shadow-xs backdrop-blur-md ${
+                          groupBadge.variant === 'orange'
+                            ? 'bg-orange-500/95'
+                            : 'bg-blue-600/90'
+                        }`}
+                      >
+                        {groupBadge.label}
+                      </div>
+                    )}
+                    {product.duration && (
+                      <div className="absolute top-3 right-3 bg-black/55 backdrop-blur-md text-white text-[11px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">
+                        {product.duration}
+                      </div>
+                    )}
+                  </button>
+                  <div className="p-4 sm:p-5 flex flex-col flex-1">
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="text-xs text-[#0A7E54] font-bold tracking-tight whitespace-nowrap">{product.location}</span>
+                      <span className="text-[11px] font-semibold text-[#8E8E93] whitespace-nowrap">
+                        {product.type === 'golf' ? '골프' : product.type === 'tour' ? '관광' : '호텔&빌라'}
                       </span>
-                      <button 
+                    </div>
+                    <h3 className="font-bold tracking-tight text-base xs:text-lg mb-1.5 text-gray-900 line-clamp-2 leading-snug">
+                      <button
                         type="button"
                         onClick={() => handlePreviewClick(product)}
-                        className="text-[#3A3A3C] hover:text-[#0A7E54] font-semibold text-xs xs:text-sm hover:underline py-1 whitespace-nowrap shrink-0 cursor-pointer"
+                        className="text-left hover:text-[#0A7E54] transition-colors cursor-pointer"
                       >
-                        상세보기
+                        {product.title}
+                      </button>
+                    </h3>
+                    <p className="text-[#3A3A3C] text-xs xs:text-sm font-normal mb-3.5 line-clamp-2 leading-relaxed flex-1">{getConciseProductSummary(product.description)}</p>
+
+                    <div className="flex flex-col gap-2.5 mt-auto border-t border-black/[0.06] pt-3.5">
+                      <div className="flex justify-between items-end gap-2">
+                        <div className="min-w-0 flex flex-wrap items-baseline gap-x-1">
+                          <span className="font-extrabold text-base xs:text-lg text-[#0A7E54] tabular-nums whitespace-nowrap">
+                            ${pricing.displayPriceUSD.toLocaleString()}~ <span className="text-xs font-semibold text-[#8E8E93]">USD</span>
+                          </span>
+                          <span className="text-[11px] font-medium text-[#8E8E93] whitespace-nowrap">
+                            {pricing.unitBasisText}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handlePreviewClick(product)}
+                          className="text-[#3A3A3C] hover:text-[#0A7E54] font-semibold text-xs xs:text-sm hover:underline py-1 whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          상세보기
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onProductClick(product.id)}
+                        className="w-full bg-[#0A7E54] text-white py-3 rounded-2xl text-xs xs:text-sm font-bold hover:bg-[#086945] active:scale-95 transition-all duration-200 flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                      >
+                        단체·맞춤 견적 <span>→</span>
                       </button>
                     </div>
-                    <button 
-                      type="button"
-                      onClick={() => onProductClick(product.id)}
-                      className="w-full bg-[#0A7E54] text-white py-3 rounded-2xl text-xs xs:text-sm font-bold hover:bg-[#086945] active:scale-95 transition-all duration-200 flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
-                    >
-                      견적보기 <span>→</span>
-                    </button>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
