@@ -1047,7 +1047,7 @@ const AdminDashboard: React.FC<Props> = ({
         { day: 1, title: '공항 도착 & 호텔 체크인', activities: ['공항 전용 픽업', '호텔 체크인 및 시내 자유시간'] },
         { day: 2, title: '18홀 라운딩', activities: ['조식 후 골프장 이동', '18홀 라운딩', '석식 및 자유시간'] },
         { day: 3, title: '18홀 라운딩', activities: ['18홀 챔피언십 코스', '클럽하우스 중식', '스파 마사지'] },
-        { day: 4, title: '18홀 라운딩', activities: ['18홀 라운딩', '특식 석식'] },
+        { day: 4, title: '18홀 라운딩', activities: ['18홀 라운딩', '저녁 석식'] },
         { day: 5, title: '체크아웃 & 시내 관광 후 공항 샌딩', activities: ['체크아웃 및 시내 쇼핑', '공항 전용 샌딩'] },
       ],
       options: [

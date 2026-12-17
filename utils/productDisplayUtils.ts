@@ -25,6 +25,104 @@ export const replaceFiveStarWithLuxuryHotel = (text: string): string => {
     .replace(/5성급/g, '고급 호텔');
 };
 
+const DINNER_SKIP_REGEX = /(?:디너\s*크루즈|자유\s*석식|선택\s*석식|석식\s*미포함|식사\s*미포함)/;
+const NON_MEAL_TRAILING_REGEX =
+  /(?:카지노|마사지|스파|크루즈|투어|관광|자유\s*시간|자유시간|자유\s*일정|휴식|라운지|야경|쇼핑|체크인|샌딩|산책|탐방|출발|이동|티타임)/;
+const DINNER_MENU_HINT_REGEX =
+  /(?:정찬|특식|바베큐|바비큐|씨푸드|해산물|스테이크|갈비|삼겹살|와규|한식|현지식|로컬|웰컴|굿바이|갈라|환송|코스\s*요리|코스요리|뷔페|야시장|레스토랑|루프탑|풀사이드|강변|전골|샤브|쌀국수|분짜|랍스터|다금바리|회|그릴|훈제|철판|흑돼지|통돼지|퐁듀|맛집|비프|파티|와인|디너|만찬|저녁)/;
+
+const unifyDinnerSegment = (seg: string): string => {
+  const trimmed = seg.trim();
+  if (!trimmed) return seg;
+  if (DINNER_SKIP_REGEX.test(trimmed)) return seg;
+  if (/(?:조식|중식)/.test(trimmed) && !/(?:석식|디너|만찬|저녁)/.test(trimmed)) {
+    return seg;
+  }
+  if (
+    (/(?:석식|디너|만찬)/.test(trimmed) && DINNER_MENU_HINT_REGEX.test(trimmed)) ||
+    /^(?:저녁|바베큐|바비큐|씨푸드|해산물|로컬|현지식|한식|야시장)\s*특식(?:\s*\([^)]*\))?$/.test(trimmed) ||
+    /(?:저녁\s*특식|바베큐\s*특식|해산물\s*특식|씨푸드\s*특식|특식\s*석식|정찬\s*석식|바베큐\s*석식)/.test(trimmed)
+  ) {
+    return '저녁 석식';
+  }
+  return seg;
+};
+
+const unifyDinnerLine = (line: string): string => {
+  const leadingSpace = line.match(/^\s*/)?.[0] || '';
+  const trailingSpace = line.match(/\s*$/)?.[0] || '';
+  const raw = line.trim();
+  if (!raw || DINNER_SKIP_REGEX.test(raw)) return line;
+
+  const tagMatch = raw.match(/^(\[[^\]]+\]\s*)(.+)$/);
+  const tagPrefix = tagMatch ? tagMatch[1] : '';
+  const body = (tagMatch ? tagMatch[2] : raw).trim();
+
+  const colonMatch = body.match(
+    /^(?:웰컴\s*디너|굿바이\s*(?:갈라\s*)?(?:디너|만찬)|(?:저녁\s*)?(?:특식\s*)?석식)\s*[:：]\s*(.+)$/
+  );
+  if (colonMatch) {
+    const rest = colonMatch[1].trim();
+    const trailMatch = rest.match(/^(.+?)\s+(후|및|&)\s+(.+)$/);
+    if (trailMatch) {
+      const sep = trailMatch[2];
+      const after = trailMatch[3].trim();
+      if (sep === '후' || NON_MEAL_TRAILING_REGEX.test(after)) {
+        return `${leadingSpace}${tagPrefix}저녁 석식 ${sep} ${unifyDinnerLine(after).trim()}${trailingSpace}`;
+      }
+    }
+    return `${leadingSpace}${tagPrefix}저녁 석식${trailingSpace}`;
+  }
+
+  const afterMatch = body.match(/^(.+?)\s+후\s+(.+)$/);
+  if (afterMatch) {
+    const leftUnified = unifyDinnerLine(afterMatch[1]).trim();
+    const rightUnified = unifyDinnerLine(afterMatch[2]).trim();
+    return `${leadingSpace}${tagPrefix}${leftUnified} 후 ${rightUnified}${trailingSpace}`;
+  }
+
+  const parts = body.split(/(\s+(?:및|&)\s+)/);
+  if (parts.length > 1) {
+    const rebuilt: string[] = [];
+    for (let i = 0; i < parts.length; i += 2) {
+      const seg = parts[i].trim();
+      const prevSep = i > 0 ? parts[i - 1] : '';
+      const unifiedSeg = unifyDinnerSegment(seg);
+      if (
+        rebuilt.length > 0 &&
+        rebuilt[rebuilt.length - 1] === '저녁 석식' &&
+        !NON_MEAL_TRAILING_REGEX.test(seg) &&
+        DINNER_MENU_HINT_REGEX.test(seg)
+      ) {
+        continue;
+      }
+      if (rebuilt.length > 0) rebuilt.push(prevSep);
+      rebuilt.push(unifiedSeg);
+    }
+    return `${leadingSpace}${tagPrefix}${rebuilt.join('')}${trailingSpace}`;
+  }
+
+  return `${leadingSpace}${tagPrefix}${unifyDinnerSegment(body)}${trailingSpace}`;
+};
+
+export const unifyDinnerText = (text: string): string => {
+  if (!text) return text;
+  if (!/(?:석식|디너|만찬|특식|정찬|바베큐|바비큐)/.test(text)) return text;
+
+  // Preserve HTML tags/attributes when processing rich text
+  if (/<[^>]+>/.test(text)) {
+    return text
+      .split(/(<[^>]+>)/g)
+      .map((chunk) => (chunk.startsWith('<') ? chunk : unifyDinnerText(chunk)))
+      .join('');
+  }
+
+  return text
+    .split(/(\r?\n|\s*\|\s*)/)
+    .map((chunk, idx) => (idx % 2 === 1 ? chunk : unifyDinnerLine(chunk)))
+    .join('');
+};
+
 export const getConciseProductSummary = (raw?: string): string => {
   if (!raw) return '';
 
@@ -72,15 +170,16 @@ export const getConciseProductSummary = (raw?: string): string => {
 };
 
 export const normalizeProductFiveStarText = <T extends Product>(product: T): T => {
+  const cleanText = (val: string): string => unifyDinnerText(replaceFiveStarWithLuxuryHotel(val));
   const next: Product = {
     ...product,
     title: replaceFiveStarWithLuxuryHotel(product.title),
-    description: replaceFiveStarWithLuxuryHotel(product.description),
+    description: cleanText(product.description),
     detailContent: product.detailContent
-      ? replaceFiveStarWithLuxuryHotel(product.detailContent)
+      ? cleanText(product.detailContent)
       : product.detailContent,
     inclusions: product.inclusions
-      ? replaceFiveStarWithLuxuryHotel(product.inclusions)
+      ? cleanText(product.inclusions)
       : product.inclusions,
     exclusions: product.exclusions
       ? replaceFiveStarWithLuxuryHotel(product.exclusions)
@@ -116,11 +215,11 @@ export const normalizeProductFiveStarText = <T extends Product>(product: T): T =
     itinerary: product.itinerary
       ? product.itinerary.map((day) => ({
           ...day,
-          title: day.title ? replaceFiveStarWithLuxuryHotel(day.title) : day.title,
+          title: day.title ? cleanText(day.title) : day.title,
           description: day.description
-            ? replaceFiveStarWithLuxuryHotel(day.description)
+            ? cleanText(day.description)
             : day.description,
-          activities: (day.activities || []).map((act) => replaceFiveStarWithLuxuryHotel(act)),
+          activities: (day.activities || []).map((act) => cleanText(act)),
         }))
       : product.itinerary,
     bookingNotices: product.bookingNotices
@@ -139,7 +238,7 @@ export const normalizeProductFiveStarText = <T extends Product>(product: T): T =
     costItems: product.costItems
       ? product.costItems.map((item) => ({
           ...item,
-          detail: replaceFiveStarWithLuxuryHotel(item.detail),
+          detail: cleanText(item.detail),
           quantity: item.quantity ? replaceFiveStarWithLuxuryHotel(item.quantity) : item.quantity,
         }))
       : product.costItems,
@@ -246,7 +345,7 @@ export const getProductGroupBenefitNotice = (product: Product): ProductGroupBene
     return {
       isGolf: true,
       message:
-        '⛳ 본 요금은 4인(1팀) 기준입니다. 8인(2팀) 이상 예약 시 16인승 리무진 업그레이드, 12인(3팀) 이상 예약 시 총무님 1인 지상비 50% 할인 혜택을 드립니다.',
+        '⛳ 본 요금은 4인(1팀) 기준입니다. 8인(2팀) 이상 예약 시 16인승 리무진 업그레이드, 12인(3팀) 이상 예약 시 총무님 1인 지상비 할인 혜택을 드립니다.',
     };
   }
   return {
@@ -808,10 +907,10 @@ export const getItineraryDayTitle = (
   product: Product
 ): string => {
   if (dayItem.title && dayItem.title.trim()) {
-    return dayItem.title.trim();
+    return unifyDinnerText(dayItem.title.trim());
   }
-  const first = (dayItem.activities?.[0] || '').trim();
-  const second = (dayItem.activities?.[1] || '').trim();
+  const first = unifyDinnerText((dayItem.activities?.[0] || '').trim());
+  const second = unifyDinnerText((dayItem.activities?.[1] || '').trim());
   if (first && second && /CC|라운딩|투어|관광|리조트|풀빌라|사막/.test(`${first} ${second}`)) {
     const focus = /CC|라운딩|투어|풀빌라|사막/.test(first) ? first : second;
     return focus;
@@ -824,9 +923,9 @@ export const getItineraryDayDescription = (
   product: Product
 ): string => {
   if (dayItem.description && dayItem.description.trim()) {
-    return dayItem.description.trim();
+    return unifyDinnerText(dayItem.description.trim());
   }
-  const acts = (dayItem.activities || []).filter(Boolean);
+  const acts = (dayItem.activities || []).map((a) => unifyDinnerText(a)).filter(Boolean);
   if (acts.length === 0) {
     return `${product.location} 현지 전담 가이드와 전용 차량이 함께하는 DAY ${dayItem.day} 맞춤형 VIP 일정입니다.`;
   }

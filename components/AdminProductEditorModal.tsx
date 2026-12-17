@@ -761,7 +761,7 @@ const AdminProductEditorModal: React.FC<Props> = ({
                     setDraft((prev) => ({
                       ...prev,
                       inclusions:
-                        '[숙박] 전 일정 고급 호텔 1인 1실 및 조식\n[골프] 정규 18홀 그린피 · 전동카트 · 캐디피\n[차량/가이드] 전 일정 단독 VIP 리무진 및 한국어 전문 가이드\n[식사/기타] 특식 석식 및 생수 무제한 제공',
+                        '[숙박] 전 일정 고급 호텔 1인 1실 및 조식\n[골프] 정규 18홀 그린피 · 전동카트 · 캐디피\n[차량/가이드] 전 일정 단독 VIP 리무진 및 한국어 전문 가이드\n[식사/기타] 저녁 석식 및 생수 무제한 제공',
                       exclusions:
                         '[식사/기타] 왕복 국제선 항공권\n[골프] 캐디 팁 ($15~20 / 18홀 / 1인)\n[차량/가이드] 가이드·기사 매너팁 ($10 / 1일 / 1인)\n[식사/기타] 개인 경비 및 자유 일정 식사',
                     }))
@@ -782,7 +782,7 @@ const AdminProductEditorModal: React.FC<Props> = ({
                   rows={5}
                   value={draft.inclusions || ''}
                   onChange={(e) => setDraft({ ...draft, inclusions: e.target.value })}
-                  placeholder={`예:\n[숙박] 전 일정 특급 호텔 1인 1실 및 조식\n[골프] 정규 18홀 그린피 · 카트비 · 캐디피\n[차량/가이드] 전 일정 VIP 전용 리무진 및 한국어 가이드\n[식사/기타] 환영 특식 및 현지식 제공`}
+                  placeholder={`예:\n[숙박] 전 일정 특급 호텔 1인 1실 및 조식\n[골프] 정규 18홀 그린피 · 카트비 · 캐디피\n[차량/가이드] 전 일정 VIP 전용 리무진 및 한국어 가이드\n[식사/기타] 저녁 석식 제공`}
                   className="w-full p-3 rounded-xl border border-emerald-200 bg-[#ECFDF5]/40 focus:bg-white focus:border-[#0A7E54] outline-none text-xs sm:text-sm text-gray-800 leading-relaxed resize-y"
                 />
               </div>

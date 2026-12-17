@@ -5,6 +5,7 @@ import {
 } from '../utils/quotationExportUtils';
 import { appAlert } from '../services/dialogService';
 import { isGolfCostItem, sanitizeNonGolfPriceText } from '../utils/costBreakdownUtils';
+import { unifyDinnerText } from '../utils/productDisplayUtils';
 import { COMPANY_INFO } from '../constants';
 
 export interface CostItem {
@@ -497,17 +498,21 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
     !selectedCostItems.some((item) => item.category.includes('골프'));
 
   const getDisplayItineraryDay = (day: ItineraryDay) => {
-    const rawActivities = normalizeActivities(day.activities);
+    const rawActivities = normalizeActivities(day.activities).map((act) => ({
+      ...act,
+      desc: unifyDinnerText(act.desc),
+    }));
+    const cleanDayTitle = unifyDinnerText(day.title);
     if (!isGolfDeselectedInA4) {
-      return { title: day.title, activities: rawActivities };
+      return { title: cleanDayTitle, activities: rawActivities };
     }
     const isGolfDay =
-      day.title.includes('라운딩') ||
-      day.title.includes('골프') ||
-      day.title.includes('CC') ||
+      cleanDayTitle.includes('라운딩') ||
+      cleanDayTitle.includes('골프') ||
+      cleanDayTitle.includes('CC') ||
       rawActivities.some((a) => a.desc.includes('라운딩') || a.desc.includes('골프장'));
     if (!isGolfDay) {
-      return { title: day.title, activities: rawActivities };
+      return { title: cleanDayTitle, activities: rawActivities };
     }
     const regionLabel = reservationNotice?.region || location || '현지';
     return {
@@ -1024,6 +1029,9 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
               </div>
             )}
           </div>
+          <p className="mt-2.5 text-[11px] sm:text-xs text-gray-500 leading-relaxed break-keep">
+            ※ 식사 메뉴 및 식당은 현지 사정과 일정에 따라 유동적으로 변경될 수 있습니다.
+          </p>
         </div>
 
         {/* Section 3: [망고투어 예약 안내 사항] */}
@@ -1239,6 +1247,9 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
                 );
               })
             ) : null}
+          </div>
+          <div style={{ marginTop: '10px', fontSize: '11px', color: '#6b7280', lineHeight: 1.5 }}>
+            ※ 식사 메뉴 및 식당은 현지 사정과 일정에 따라 유동적으로 변경될 수 있습니다.
           </div>
         </div>
 

@@ -36,6 +36,7 @@ import {
   getProductHighlights,
   getProductStructuredExclusions,
   getProductStructuredInclusions,
+  unifyDinnerText,
 } from '../utils/productDisplayUtils';
 
 interface Props {
@@ -84,11 +85,18 @@ const HighlightIcon: React.FC<{ iconKey: ProductHighlightIconKey }> = ({ iconKey
   }
 };
 
-const CoreTabIcon: React.FC<{ tabKey: CorePointTabKey; active: boolean }> = ({
-  tabKey,
-  active,
-}) => {
-  const cls = `w-4 h-4 shrink-0 transition-colors ${active ? 'text-[#0A7E54]' : 'text-[#727278]'}`;
+const CoreTabIcon: React.FC<{
+  tabKey: CorePointTabKey;
+  active: boolean;
+  onDarkBg?: boolean;
+}> = ({ tabKey, active, onDarkBg = false }) => {
+  const cls = `w-4 h-4 shrink-0 transition-colors ${
+    active
+      ? onDarkBg
+        ? 'text-white'
+        : 'text-[#0B5D3B]'
+      : 'text-gray-500 group-hover:text-[#0B5D3B]'
+  }`;
   switch (tabKey) {
     case 'keyPoint':
       return <Sparkles className={cls} aria-hidden="true" />;
@@ -660,7 +668,7 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
               )}
             </section>
 
-            {/* 4. Core Points (Left Vertical Icon Menu + Right Detail Card) */}
+            {/* 4. Core Points (Top 4-Column Horizontal Segmented Tab Bar + Detail Panel) */}
             <section
               aria-labelledby="product-core-points-heading"
               className="bg-white rounded-none md:rounded-3xl border-y md:border border-black/[0.07] overflow-hidden shadow-none md:shadow-xs"
@@ -673,16 +681,16 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
                   핵심 포인트
                 </h2>
                 <span className="text-[11px] sm:text-xs text-[#727278] font-medium">
-                  항목을 선택하면 상세 구성을 확인할 수 있습니다
+                  탭을 눌러 항목별 상세 혜택을 확인해 보세요
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-[204px_minmax(0,1fr)] items-stretch">
-                {/* Left Vertical Icon Tabs (2x2 on narrow mobile, vertical rail on md+) */}
+              <div className="flex flex-col">
+                {/* Top 4-Column Segmented Tab Bar (2x2 on mobile, 4 equal columns on sm+) */}
                 <div
                   role="tablist"
                   aria-label="핵심 포인트 항목 선택"
-                  className="grid grid-cols-2 md:grid-cols-1 gap-1.5 md:gap-1 p-3 md:p-4 bg-[#FAFAFB] border-b md:border-b-0 md:border-r border-black/[0.07]"
+                  className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 sm:p-4 bg-[#FAFAFB] border-b border-black/[0.07]"
                 >
                   {corePointSections.map((sec) => {
                     const isActive = sec.key === activeCoreSection.key;
@@ -693,20 +701,20 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
                         role="tab"
                         aria-selected={isActive}
                         onClick={() => setActiveCoreTab(sec.key)}
-                        className={`min-h-[44px] px-3.5 py-2.5 rounded-xl flex items-center gap-2.5 text-left text-xs sm:text-[13px] transition-all duration-150 cursor-pointer whitespace-nowrap ${
+                        className={`group min-h-[44px] px-3 py-2.5 rounded-xl flex items-center justify-center gap-2 text-center text-xs sm:text-[13px] transition-all duration-150 cursor-pointer whitespace-nowrap active:scale-[0.98] ${
                           isActive
-                            ? 'bg-[#ECFDF5] text-[#0A7E54] font-extrabold border border-[#0A7E54]/20 shadow-2xs'
-                            : 'bg-white md:bg-transparent text-[#4B5563] hover:bg-white hover:text-gray-900 font-semibold border border-black/[0.05] md:border-transparent'
+                            ? 'bg-[#0B5D3B] text-white font-bold border border-[#0B5D3B] shadow-sm'
+                            : 'bg-white text-gray-700 font-semibold border border-gray-200 hover:bg-[#ECFDF5] hover:border-[#0B5D3B]/35 hover:text-[#0B5D3B]'
                         }`}
                       >
-                        <CoreTabIcon tabKey={sec.key} active={isActive} />
+                        <CoreTabIcon tabKey={sec.key} active={isActive} onDarkBg={true} />
                         <span className="truncate">{sec.label}</span>
                       </button>
                     );
                   })}
                 </div>
 
-                {/* Right Detail Box */}
+                {/* Detail Content Box */}
                 <div
                   role="tabpanel"
                   aria-label={activeCoreSection.label}
@@ -842,7 +850,7 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
                                   </span>
                                   <div className="min-w-0">
                                     <p className="text-xs sm:text-sm font-semibold text-gray-800 leading-relaxed break-keep">
-                                      {act}
+                                      {unifyDinnerText(act)}
                                     </p>
                                   </div>
                                 </div>
@@ -854,6 +862,9 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
                     );
                   })}
                 </div>
+                <p className="pt-1 text-[11px] sm:text-xs text-[#727278] leading-relaxed break-keep">
+                  ※ 식사 메뉴 및 식당은 현지 사정과 일정에 따라 유동적으로 변경될 수 있습니다.
+                </p>
               </section>
             )}
 

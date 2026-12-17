@@ -259,7 +259,7 @@ app.post('/api/gemini/generate-trip-plan', async (req: Request, res: Response) =
         success: true,
         data: {
           itinerary: [
-            { day: 1, activities: ['공항 픽업 및 호텔 체크인', '시내 중심가 투어', '현지 맛집 석식'] },
+            { day: 1, activities: ['공항 픽업 및 호텔 체크인', '시내 중심가 투어', '저녁 석식'] },
             { day: 2, activities: ['오전 골프 라운딩', '오후 마사지 및 휴식', '야시장 투어'] }
           ],
           costBreakdown: [
@@ -344,7 +344,7 @@ app.post('/api/gemini/generate-trip-plan', async (req: Request, res: Response) =
       success: true,
       data: {
         itinerary: [
-          { day: 1, activities: ['공항 픽업 및 호텔 체크인', '시내 중심가 투어', '현지 맛집 석식'] },
+          { day: 1, activities: ['공항 픽업 및 호텔 체크인', '시내 중심가 투어', '저녁 석식'] },
           { day: 2, activities: ['오전 골프 라운딩', '오후 마사지 및 휴식', '야시장 투어'] }
         ],
         costBreakdown: [

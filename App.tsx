@@ -36,7 +36,7 @@ import { fetchProductsFromCsvSheet, getProductsSheetUrl, mergeProductsWithSupaba
 import { updateSupabaseCredentials, clearAdminSessionToken, isSupabaseConfigured } from './services/supabaseClient';
 import { setCloudinaryConfig, getCloudinaryConfig } from './services/uploadService';
 import { debounce } from './utils/debounce';
-import { normalizeProductFiveStarText, replaceFiveStarWithLuxuryHotel } from './utils/productDisplayUtils';
+import { normalizeProductFiveStarText, replaceFiveStarWithLuxuryHotel, unifyDinnerText } from './utils/productDisplayUtils';
 import CustomDialogHost from './components/CustomDialogHost';
 import BackButton from './components/BackButton';
 import WelcomePopupModal from './components/WelcomePopupModal';
@@ -345,8 +345,8 @@ const App: React.FC = () => {
         baseOptions.push({
           id: `opt-${pkg.id}-meal`,
           category: 'meal',
-          name: '프리미엄 웰컴 & 굿바이 특식 만찬 (석식 4회 / 1일 $50)',
-          description: '1인 1일 $50 × 4일 = 총 $200 / 최고급 정통 베트남식, 씨푸드 만찬, 숯불 바베큐',
+          name: '전 일정 저녁 석식 포함 (석식 4회 / 1일 $50)',
+          description: '1인 1일 $50 × 4일 = 총 $200 / 전 일정 저녁 석식 (현지 사정과 일정에 따라 메뉴·식당 유동적 운영)',
           priceUSD: 200,
           isDefaultIncluded: false
         });
@@ -356,8 +356,8 @@ const App: React.FC = () => {
             return {
               ...opt,
               category: 'meal',
-              name: '프리미엄 웰컴 & 굿바이 특식 만찬 (석식 4회 / 1일 $50)',
-              description: '1인 1일 $50 × 4일 = 총 $200 / 최고급 정통 베트남식, 씨푸드 만찬, 숯불 바베큐',
+              name: '전 일정 저녁 석식 포함 (석식 4회 / 1일 $50)',
+              description: '1인 1일 $50 × 4일 = 총 $200 / 전 일정 저녁 석식 (현지 사정과 일정에 따라 메뉴·식당 유동적 운영)',
               priceUSD: 200,
               isDefaultIncluded: false
             };
@@ -392,12 +392,21 @@ const App: React.FC = () => {
 
       const defaultTotal = baseOptions.reduce((sum, opt) => opt.isDefaultIncluded ? sum + (opt.priceUSD || 0) : sum, 0);
 
+      const normalizedItinerary = pkg.itinerary
+        ? pkg.itinerary.map(dayItem => ({
+            ...dayItem,
+            title: unifyDinnerText(dayItem.title),
+            activities: (dayItem.activities || []).map(act => unifyDinnerText(act)),
+          }))
+        : pkg.itinerary;
+
       return {
         ...pkg,
         subtitle: pkg.subtitle ? pkg.subtitle.replace(/5성급\s*호텔/g, '고급 호텔').replace(/5성급/g, '고급') : pkg.subtitle,
         summary: pkg.summary ? pkg.summary.replace(/5성급\s*호텔/g, '고급 호텔').replace(/5성급/g, '고급') : pkg.summary,
         basePriceUSD: defaultTotal > 0 ? defaultTotal : (template?.basePriceUSD || pkg.basePriceUSD),
         highlightBadges: badges,
+        itinerary: normalizedItinerary,
         options: baseOptions
       };
     });

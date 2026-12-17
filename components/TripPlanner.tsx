@@ -10,6 +10,7 @@ import {
 import { extractReadableErrorMessage, submitQuotationWithPdf } from '../services/quotationSubmitService';
 import { appAlert } from '../services/dialogService';
 import { sanitizeNonGolfPriceText } from '../utils/costBreakdownUtils';
+import { unifyDinnerText } from '../utils/productDisplayUtils';
 import { useQuotationMobileLock } from '../utils/useQuotationMobileLock';
 
 interface Props {
@@ -1320,8 +1321,8 @@ export const TripPlanner: React.FC<Props> = ({
       }
       const shortMeal = src.replace(/\s*\([^)]*(석식|1일|\$)[^)]*\)/g, '').trim();
       return {
-        title: shortMeal || '특식 포함',
-        subtitle: canShowPrice ? '1인 1일 $50 기준' : '전 일정 특식',
+        title: shortMeal || '저녁 석식 포함',
+        subtitle: canShowPrice ? '1인 1일 $50 기준' : '전 일정 저녁 석식',
       };
     }
 
@@ -1582,7 +1583,7 @@ export const TripPlanner: React.FC<Props> = ({
           : '맞춤 저녁식사';
       }
       if (src.includes('미포함') || src.includes('자유 식사')) return '자유 식사 (미포함)';
-      return src.replace(/\s*\([^)]*(석식|1일|\$)[^)]*\)/g, '').trim() || '특식 포함';
+      return src.replace(/\s*\([^)]*(석식|1일|\$)[^)]*\)/g, '').trim() || '저녁 석식 포함';
     }
 
     if (opt.id === 'diy-opt-tour') {
@@ -1697,8 +1698,8 @@ export const TripPlanner: React.FC<Props> = ({
         roundIdx,
         isGolfSelectedForDay: false,
         courseName: '',
-        dayTitle: item.title,
-        activities: item.activities,
+        dayTitle: unifyDinnerText(item.title),
+        activities: item.activities.map(unifyDinnerText),
       };
     }
 
@@ -1709,9 +1710,9 @@ export const TripPlanner: React.FC<Props> = ({
       const dayTitle = `Day ${item.day}: ${effectiveCourse} 18홀 라운딩`;
       const activities = item.activities.map((act) => {
         if (act.includes('CC') && (act.includes('라운딩') || act.includes('이동'))) {
-          return act.replace(/[가-힣a-zA-Z0-9\s\(\)]+CC(?:\s*\([^)]*\))?/g, `${effectiveCourse.split(' ')[0]} CC`);
+          return unifyDinnerText(act.replace(/[가-힣a-zA-Z0-9\s\(\)]+CC(?:\s*\([^)]*\))?/g, `${effectiveCourse.split(' ')[0]} CC`));
         }
-        return act;
+        return unifyDinnerText(act);
       });
       return {
         isGolfEligibleDay: true,
@@ -1733,7 +1734,7 @@ export const TripPlanner: React.FC<Props> = ({
         !act.includes('골프 체크인') &&
         !act.includes('조식 후') &&
         !act.includes('조식 뷔페')
-    );
+    ).map(unifyDinnerText);
 
     const activities = [
       `${hasHotel ? '숙소 조식 뷔페 후' : '조식 후'} 여유로운 오전 휴식 (골프 미선택)`,
@@ -3138,7 +3139,7 @@ export const TripPlanner: React.FC<Props> = ({
                           option.category === 'hotel' ? '1인 1실 단독 투숙' :
                           option.category === 'guide' ? (canShowOptionPrice ? `${pkgTravelDays}일 일정 총액 (1명 · 인원 무관)` : `${pkgTravelDays}일 전 일정 전담 동행 (1명 · 인원 무관)`) :
                           (option.category === 'activity' && option.name.includes('마사지')) ? (canShowOptionPrice ? '기본 선택 포함 ($50)' : '기본 선택 포함') :
-                          option.category === 'meal' ? (canShowOptionPrice ? '1인 1일 $50 기준 선택 가능' : '전 일정 특식 선택 가능') : '';
+                          option.category === 'meal' ? (canShowOptionPrice ? '1인 1일 $50 기준 선택 가능' : '전 일정 저녁 석식 선택 가능') : '';
 
                         const canCustomizeOption =
                           option.category === 'golf' ||
@@ -3478,6 +3479,9 @@ export const TripPlanner: React.FC<Props> = ({
                         );
                       })}
                     </div>
+                    <p className="mt-3 text-[11px] sm:text-xs text-[#727278] leading-relaxed">
+                      ※ 식사 메뉴 및 식당은 현지 사정과 일정에 따라 유동적으로 변경될 수 있습니다.
+                    </p>
                   </div>
                 )}
 
