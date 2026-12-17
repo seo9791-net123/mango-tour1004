@@ -73,8 +73,8 @@ const HomeFeaturedReviews: React.FC<Props> = ({
           )}
         </div>
 
-        {/* Mobile: Horizontal Swipe (scrollbar hidden) | PC (md+): 4 Cards in 1 Row (aligned with HomeFeaturedProducts) */}
-        <div className="flex md:grid md:grid-cols-4 gap-3 md:gap-4 overflow-x-auto md:overflow-visible scrollbar-hide snap-x snap-mandatory -mx-4 px-4 md:mx-0 md:px-0 pb-1 md:pb-0">
+        {/* Mobile: Horizontal Swipe (scrollbar hidden) | PC (md+): Centered Flex Wrap */}
+        <div className="flex md:flex md:flex-wrap md:justify-center gap-3 md:gap-4 overflow-x-auto md:overflow-visible scrollbar-hide snap-x snap-mandatory -mx-4 px-4 md:mx-0 md:px-0 pb-1 md:pb-0">
           {topPosts.map((post, idx) => {
             const postId = String(post?.id ?? `review-${idx}`);
             const commentCount = Array.isArray(post?.comments) ? post.comments.length : 0;
@@ -95,7 +95,7 @@ const HomeFeaturedReviews: React.FC<Props> = ({
                 key={postId}
                 type="button"
                 onClick={() => onSelectPost?.(post)}
-                className="shrink-0 w-[72vw] max-w-[272px] sm:w-[44vw] sm:max-w-[290px] md:w-auto md:max-w-none snap-start text-left bg-[#FAFAFA] md:bg-white rounded-2xl border border-black/[0.08] overflow-hidden flex flex-col hover:border-[#0A7E54]/40 hover:shadow-md md:hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A7E54]"
+                className="shrink-0 w-[72vw] max-w-[272px] sm:w-[44vw] sm:max-w-[290px] md:w-[270px] md:max-w-none snap-start text-left bg-[#FAFAFA] md:bg-white rounded-2xl border border-black/[0.08] overflow-hidden flex flex-col hover:border-[#0A7E54]/40 hover:shadow-md md:hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A7E54]"
               >
                 {/* 4:3 Thumbnail Image */}
                 <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#EEF3F0] shrink-0">

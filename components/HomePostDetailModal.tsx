@@ -168,22 +168,23 @@ const HomePostDetailModal: React.FC<Props> = ({
       >
         {/* Left/Top: Content & Sequential Text/Images */}
         <div className="bg-white px-5 py-5 sm:px-7 sm:py-6 min-[769px]:col-span-8 min-[769px]:rounded-3xl min-[769px]:border min-[769px]:border-black/[0.07] min-[769px]:shadow-xs min-[769px]:p-9">
-          <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-4 min-[769px]:hidden" />
+          <div className="max-w-3xl mx-auto w-full">
+            <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-4 min-[769px]:hidden" />
 
           <div className="flex justify-between items-start gap-3 mb-5 sm:mb-6">
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 text-center">
               {metaText && (
-                <p className="text-xs font-bold text-[#0A7E54] mb-1.5">
+                <p className="text-xs font-bold text-[#0A7E54] mb-1.5 text-center">
                   {metaText}
                 </p>
               )}
               <h2
                 id="home-review-modal-title"
-                className="text-lg sm:text-xl min-[769px]:text-2xl font-extrabold text-gray-900 mb-3 leading-snug break-keep"
+                className="text-lg sm:text-xl min-[769px]:text-2xl font-extrabold text-gray-900 mb-3 leading-snug break-keep text-center"
               >
                 {postTitle}
               </h2>
-              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 text-xs min-[769px]:text-sm text-gray-500">
+              <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 text-xs min-[769px]:text-sm text-gray-500">
                 <div className="flex items-center gap-1.5">
                   <div className="w-6 h-6 rounded-full bg-[#0A7E54] text-white flex items-center justify-center font-bold text-xs">
                     {authorName.slice(0, 1)}
@@ -261,7 +262,7 @@ const HomePostDetailModal: React.FC<Props> = ({
                 return (
                   <div
                     key={blockKey}
-                    className="prose max-w-none text-gray-800 whitespace-pre-wrap leading-relaxed sm:leading-7 text-sm sm:text-[15px] min-[769px]:text-base font-normal break-keep"
+                    className="text-center prose max-w-none text-gray-800 whitespace-pre-wrap leading-relaxed sm:leading-7 text-sm sm:text-[15px] min-[769px]:text-base font-normal break-keep"
                   >
                     {cleanText}
                   </div>
@@ -286,7 +287,7 @@ const HomePostDetailModal: React.FC<Props> = ({
                           alt={`${postTitle} 사진 ${idx + 1}`}
                           referrerPolicy={/^https?:\/\//i.test(activeUrl) ? 'no-referrer' : undefined}
                           onError={() => handleImageLoadError(key, activeUrl)}
-                          className="w-full h-auto max-h-[520px] object-cover"
+                          className="w-full h-auto max-h-[520px] object-cover mx-auto block"
                         />
                       </div>
                     );
@@ -294,7 +295,7 @@ const HomePostDetailModal: React.FC<Props> = ({
                 </div>
               )}
 
-              <div className="prose max-w-none text-gray-800 whitespace-pre-wrap leading-relaxed sm:leading-7 text-sm sm:text-[15px] min-[769px]:text-base font-normal break-keep">
+              <div className="text-center prose max-w-none text-gray-800 whitespace-pre-wrap leading-relaxed sm:leading-7 text-sm sm:text-[15px] min-[769px]:text-base font-normal break-keep">
                 {legacyCleanText}
               </div>
             </>
@@ -321,6 +322,7 @@ const HomePostDetailModal: React.FC<Props> = ({
               <span>✈️</span>
               <span>이 일정과 동일하게 맞춤 견적 문의하기</span>
             </button>
+          </div>
           </div>
         </div>
 

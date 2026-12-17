@@ -876,7 +876,7 @@ const CommunityBoard: React.FC<Props> = ({
       {/* Compact Hero */}
       {onBack ? (
         <div className="w-full bg-[#F2F2F7] pb-2 md:pb-3">
-          <div className="max-w-7xl mx-auto px-0 md:px-4 pt-0 md:pt-3">
+          <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-0 md:pt-3">
             <section
               className="relative h-[220px] md:h-[240px] lg:h-[260px] flex items-center justify-center overflow-hidden bg-black rounded-none md:rounded-[20px] shadow-none md:shadow-sm"
               style={{ transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
@@ -1010,7 +1010,7 @@ const CommunityBoard: React.FC<Props> = ({
       ) : null}
 
       <section className="pt-0 pb-0">
-        <div className="max-w-7xl mx-auto px-0 md:px-4 space-y-2.5 md:space-y-4">
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-2.5 md:space-y-4">
           {/* Header & Category Filter Bar */}
           <div className="bg-white rounded-none md:rounded-[20px] shadow-none md:shadow-sm p-4 sm:p-5 space-y-4">
             <div className="flex flex-row justify-between items-center gap-3">
@@ -1323,7 +1323,7 @@ const CommunityBoard: React.FC<Props> = ({
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 md:gap-4 min-[769px]:gap-5 pb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 md:gap-6 pb-4">
               {filteredPosts.map((post, idx) => {
                 const postId = String(post?.id ?? `post-${idx}`);
                 const commentCount = Array.isArray(post?.comments) ? post.comments.length : 0;
@@ -1659,7 +1659,8 @@ const CommunityBoard: React.FC<Props> = ({
                     : 'min-[769px]:col-span-8'
                 }`}
               >
-                <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-4 min-[769px]:hidden"></div>
+                <div className="max-w-3xl mx-auto w-full">
+                  <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-4 min-[769px]:hidden"></div>
 
                 <div className="flex justify-between items-start gap-3 mb-5 sm:mb-6">
                   {isEditing && editForm ? (
@@ -1699,16 +1700,16 @@ const CommunityBoard: React.FC<Props> = ({
                       />
                     </div>
                   ) : (
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 text-center">
                       {viewingMeta && (
-                        <p className="text-xs font-bold text-[#0A7E54] mb-1.5">
+                        <p className="text-xs font-bold text-[#0A7E54] mb-1.5 text-center">
                           {viewingMeta}
                         </p>
                       )}
-                      <h2 className="text-lg sm:text-xl min-[769px]:text-2xl font-extrabold text-gray-900 mb-3 leading-snug break-keep">
+                      <h2 className="text-lg sm:text-xl min-[769px]:text-2xl font-extrabold text-gray-900 mb-3 leading-snug break-keep text-center">
                         {viewingTitle}
                       </h2>
-                      <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs min-[769px]:text-sm text-gray-500">
+                      <div className="flex flex-wrap items-center justify-center gap-2.5 text-xs min-[769px]:text-sm text-gray-500">
                         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
                           <div className="flex items-center gap-1.5">
                             <div className="w-6 h-6 rounded-full bg-[#0A7E54] text-white flex items-center justify-center font-bold text-xs">
@@ -1976,7 +1977,7 @@ const CommunityBoard: React.FC<Props> = ({
                                 alt={viewingTitle}
                                 referrerPolicy={/^https?:\/\//i.test(topCoverUrl) ? 'no-referrer' : undefined}
                                 onError={() => setViewCoverCandidateIdx((prev) => prev + 1)}
-                                className="w-full h-auto max-h-[520px] object-cover"
+                                className="w-full h-auto max-h-[520px] object-cover mx-auto block"
                               />
                             </div>
                           ) : null;
@@ -2024,7 +2025,7 @@ const CommunityBoard: React.FC<Props> = ({
                           return (
                             <div
                               key={blockKey}
-                              className="prose max-w-none text-gray-800 whitespace-pre-wrap leading-relaxed sm:leading-7 text-sm sm:text-[15px] min-[769px]:text-base font-normal break-keep"
+                              className="text-center prose max-w-none text-gray-800 whitespace-pre-wrap leading-relaxed sm:leading-7 text-sm sm:text-[15px] min-[769px]:text-base font-normal break-keep"
                             >
                               {cleanBlockText}
                             </div>
@@ -2066,7 +2067,7 @@ const CommunityBoard: React.FC<Props> = ({
                                           [key]: true,
                                         }));
                                       }}
-                                      className="w-full h-auto max-h-[520px] object-cover"
+                                      className="w-full h-auto max-h-[520px] object-cover mx-auto block"
                                     />
                                   </div>
                                 );
@@ -2138,6 +2139,7 @@ const CommunityBoard: React.FC<Props> = ({
                     </div>
                   </div>
                 )}
+              </div>
               </div>
 
               {/* Right/Bottom: Comments */}
