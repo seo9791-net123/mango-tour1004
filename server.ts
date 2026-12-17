@@ -9,14 +9,24 @@ import { WebSocketServer, WebSocket } from 'ws';
 import fs from 'fs';
 import multer from 'multer';
 import { handleQuotationSubmission } from './server/quotationNotificationService';
-import { recordRealVisitorVisit, fetchDailyVisitorLogsAuthorized } from './server/visitorTrackerService';
+import { recordRealVisitorVisit, fetchDailyVisitorLogsAuthorized, excludeAdminVisitorAuthorized } from './server/visitorTrackerService';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 const server = http.createServer(app);
-const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+const portArgIdx = process.argv.indexOf('--port');
+const cliPort =
+  portArgIdx !== -1 && process.argv[portArgIdx + 1]
+    ? parseInt(process.argv[portArgIdx + 1], 10)
+    : NaN;
+const PORT =
+  Number.isFinite(cliPort) && cliPort > 0
+    ? cliPort
+    : process.env.PORT
+      ? parseInt(process.env.PORT, 10)
+      : 3000;
 
 app.use(cors());
 app.use(express.json({ limit: '100mb' }));
@@ -135,16 +145,18 @@ app.post('/api/quotations/submit', async (req: Request, res: Response) => {
   }
 });
 
-// Real Visitor IP & Country Tracking (Bot/Crawler/Datacenter IP filtered, KST midnight reset)
+// Real Visitor IP & Country Tracking (Bot/Crawler/Datacenter IP/Admin filtered, KST midnight reset)
 app.post('/api/visitors/record', async (req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const visitorId = typeof body.visitorId === 'string' ? body.visitorId : '';
+    const isAdminHint = Boolean(body.isAdmin);
     const result = await recordRealVisitorVisit({
       headers: req.headers,
       remoteAddress: req.socket?.remoteAddress,
       visitorId,
+      isAdminHint,
     });
     res.json(result);
   } catch (err: any) {
@@ -153,6 +165,28 @@ app.post('/api/visitors/record', async (req: Request, res: Response) => {
       success: false,
       recorded: false,
       error: '방문자 접속 기록 중 오류가 발생했습니다.',
+    });
+  }
+});
+
+// Exclude authenticated admin IP & visitorId from today's visitor counts & IP logs
+app.post('/api/visitors/exclude-admin', async (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.removeHeader('Access-Control-Allow-Origin');
+  try {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const visitorId = typeof body.visitorId === 'string' ? body.visitorId : '';
+    const result = await excludeAdminVisitorAuthorized({
+      headers: req.headers,
+      remoteAddress: req.socket?.remoteAddress,
+      visitorId,
+    });
+    res.status(result.statusCode).json(result);
+  } catch (err: any) {
+    console.warn('Exclude admin visitor error:', err);
+    res.status(500).json({
+      success: false,
+      error: '관리자 방문 기록 제외 처리 중 오류가 발생했습니다.',
     });
   }
 });
@@ -651,10 +685,16 @@ wss.on('connection', async (clientWs: WebSocket) => {
 
 server.on('upgrade', (request, socket, head) => {
   const pathname = request.url?.split('?')[0];
+  const wsProtocol = request.headers['sec-websocket-protocol'];
   if (pathname === '/api/gemini/live' || pathname === '/live') {
     wss.handleUpgrade(request, socket, head, (ws) => {
       wss.emit('connection', ws, request);
     });
+  } else if (wsProtocol === 'vite-hmr' || wsProtocol === 'vite-ping') {
+    // Allow Vite HMR WebSocket listener to handle upgrade on the shared HTTP server
+    return;
+  } else {
+    socket.destroy();
   }
 });
 
@@ -665,10 +705,16 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {
-    // Vite Dev Server middleware mode
+    // Vite Dev Server middleware mode attached to the HTTP server (supports Cloud Run / proxy Host headers & WebSockets)
     const { createServer } = await import('vite');
     const vite = await createServer({
-      server: { middlewareMode: true, host: '0.0.0.0', port: PORT },
+      server: {
+        middlewareMode: true,
+        host: '0.0.0.0',
+        port: PORT,
+        allowedHosts: true,
+        hmr: { server },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

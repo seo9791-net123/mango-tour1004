@@ -348,3 +348,81 @@ export const uploadEditorImageToSupabaseStorage = async (
   };
 };
 
+/**
+ * 이미 클라이언트에서 1600px/WebP(0.82)로 압축된 파일을 재압축 없이 업로드
+ * Supabase Storage -> Cloudinary -> 동일 오리진 서버(/api/upload) -> 경량 Data URL 폴백
+ */
+export const uploadPrecompressedImage = async (
+  compressedFile: File | Blob,
+  fallbackDataUrl: string,
+  folderPrefix: string = 'community_images'
+): Promise<string> => {
+  const safeFolder =
+    (folderPrefix || 'community_images')
+      .replace(/[^a-zA-Z0-9/_-]/g, '_')
+      .replace(/^\/+|\/+$/g, '') || 'community_images';
+
+  const mimeType = compressedFile.type || 'image/webp';
+  const ext = mimeType === 'image/webp' ? 'webp' : mimeType === 'image/png' ? 'png' : 'jpg';
+  const fileName =
+    (compressedFile as File).name || `review_${Date.now()}.${ext}`;
+
+  // 1. Supabase Storage
+  const supabase = getSupabase();
+  if (supabase && isSupabaseConfigured) {
+    const dateFolder = new Date().toISOString().split('T')[0];
+    const rand = Math.random().toString(36).slice(2, 8);
+    const objectPath = `${safeFolder}/${dateFolder}/${Date.now()}_${rand}.${ext}`;
+    const envBucket = ((import.meta as any).env?.VITE_SUPABASE_IMAGE_BUCKET || '').trim();
+    const candidateBuckets = Array.from(
+      new Set([envBucket, 'images', 'public', 'products', 'quotations'].filter(Boolean))
+    );
+
+    for (const bucketName of candidateBuckets) {
+      try {
+        const { error } = await supabase.storage
+          .from(bucketName)
+          .upload(objectPath, compressedFile, {
+            contentType: mimeType,
+            cacheControl: '31536000',
+            upsert: false,
+          });
+        if (!error) {
+          const { data: publicData } = supabase.storage
+            .from(bucketName)
+            .getPublicUrl(objectPath);
+          if (publicData?.publicUrl) return publicData.publicUrl;
+        }
+      } catch {
+        // try next bucket
+      }
+    }
+  }
+
+  // 2. Cloudinary
+  const { cloudName, uploadPreset } = getCloudinaryConfig();
+  if (cloudName && cloudName !== 'Cloud Name' && cloudName.trim() !== '') {
+    try {
+      const cUrl = await uploadToCloudinary(
+        compressedFile,
+        cloudName,
+        uploadPreset,
+        safeFolder
+      );
+      if (cUrl) return cUrl;
+    } catch {
+      // fall through
+    }
+  }
+
+  // 3. Same-origin server (/api/upload)
+  try {
+    const serverUrl = await uploadToServer(compressedFile, fileName);
+    if (serverUrl) return serverUrl;
+  } catch {
+    // fall through
+  }
+
+  // 4. Compact Data URL fallback (already WebP/JPEG compressed)
+  return fallbackDataUrl;
+};

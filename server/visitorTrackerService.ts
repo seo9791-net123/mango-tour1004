@@ -36,7 +36,14 @@ interface DailyMemoryStore {
   byIp: Map<string, DailyVisitorLogEntry>;
 }
 
+interface DailyAdminExclusionStore {
+  date: string;
+  ips: Set<string>;
+  visitorIds: Set<string>;
+}
+
 const MEMORY_STORE_KEY = '__MANGO_DAILY_VISITOR_LOG_STORE__';
+const ADMIN_EXCLUSION_STORE_KEY = '__MANGO_DAILY_ADMIN_EXCLUSION_STORE__';
 const GEO_CACHE_KEY = '__MANGO_GEOIP_CACHE__';
 const GEO_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const GEO_CACHE_MAX_SIZE = 2000;
@@ -409,6 +416,50 @@ const getMemoryStore = (today: string): DailyMemoryStore => {
   return existing;
 };
 
+const getAdminExclusionStore = (today: string): DailyAdminExclusionStore => {
+  const g = globalThis as Record<string, any>;
+  const existing = g[ADMIN_EXCLUSION_STORE_KEY] as DailyAdminExclusionStore | undefined;
+  if (!existing || existing.date !== today) {
+    const fresh: DailyAdminExclusionStore = {
+      date: today,
+      ips: new Set<string>(),
+      visitorIds: new Set<string>(),
+    };
+    g[ADMIN_EXCLUSION_STORE_KEY] = fresh;
+    return fresh;
+  }
+  return existing;
+};
+
+const markAndPurgeAdminVisitorInMemory = (today: string, ip?: string, visitorId?: string): void => {
+  const exclusion = getAdminExclusionStore(today);
+  const cleanIp = String(ip || '').trim();
+  const cleanVid = String(visitorId || '').trim();
+  if (cleanIp) exclusion.ips.add(cleanIp);
+  if (cleanVid) exclusion.visitorIds.add(cleanVid);
+
+  const memory = getMemoryStore(today);
+  if (cleanIp) {
+    memory.byIp.delete(cleanIp);
+  }
+  if (cleanVid) {
+    for (const [entryIp, entry] of memory.byIp.entries()) {
+      if (entry.visitorId === cleanVid) {
+        memory.byIp.delete(entryIp);
+      }
+    }
+  }
+};
+
+const isAdminExcludedInMemory = (today: string, ip?: string, visitorId?: string): boolean => {
+  const exclusion = getAdminExclusionStore(today);
+  const cleanIp = String(ip || '').trim();
+  const cleanVid = String(visitorId || '').trim();
+  if (cleanIp && exclusion.ips.has(cleanIp)) return true;
+  if (cleanVid && exclusion.visitorIds.has(cleanVid)) return true;
+  return false;
+};
+
 const upsertMemoryVisitorLog = (entry: Omit<DailyVisitorLogEntry, 'visitCount' | 'firstSeenAt' | 'lastSeenAt'>) => {
   const store = getMemoryStore(entry.visitDate);
   const nowIso = new Date().toISOString();
@@ -457,10 +508,12 @@ export async function recordRealVisitorVisit(params: {
   headers: IncomingHttpHeaders;
   remoteAddress?: string;
   visitorId?: string;
+  isAdminHint?: boolean;
 }): Promise<{
   success: boolean;
   recorded: boolean;
   isBot: boolean;
+  isAdmin?: boolean;
   botReason?: string;
   visitDate: string;
   savedToCloud: boolean;
@@ -478,6 +531,19 @@ export async function recordRealVisitorVisit(params: {
   const today = getKstDateString();
   const ua = getHeaderValue(params.headers, 'user-agent');
   const clientIp = extractClientIp(params.headers, params.remoteAddress);
+  const cleanVisitorId = String(params.visitorId || '').trim().slice(0, 128);
+  const callerToken = extractAdminTokenFromHeaders(params.headers);
+
+  if (params.isAdminHint || Boolean(callerToken) || isAdminExcludedInMemory(today, clientIp, cleanVisitorId)) {
+    return {
+      success: true,
+      recorded: false,
+      isBot: false,
+      isAdmin: true,
+      visitDate: today,
+      savedToCloud: false,
+    };
+  }
 
   if (isBotUserAgent(ua)) {
     return { success: true, recorded: false, isBot: true, botReason: 'BOT_USER_AGENT', visitDate: today, savedToCloud: false };
@@ -546,7 +612,6 @@ export async function recordRealVisitorVisit(params: {
   if (!countryName) countryName = resolveCountryNameKo(countryCode);
 
   const { deviceType, browserName } = parseDeviceAndBrowser(ua);
-  const cleanVisitorId = String(params.visitorId || '').trim().slice(0, 128);
 
   upsertMemoryVisitorLog({
     visitDate: today,
@@ -750,6 +815,227 @@ const mergeDailyLogEntries = (lists: DailyVisitorLogEntry[][]): DailyVisitorLogE
   return Array.from(byIp.values()).sort((a, b) => (b.lastSeenAt || '').localeCompare(a.lastSeenAt || ''));
 };
 
+const filterExcludedAdminLogs = (
+  today: string,
+  entries: DailyVisitorLogEntry[],
+  currentAdminIp?: string
+): DailyVisitorLogEntry[] => {
+  return entries.filter((item) => {
+    if (!item?.ip) return false;
+    if (currentAdminIp && item.ip === currentAdminIp) return false;
+    if (isAdminExcludedInMemory(today, item.ip, item.visitorId)) return false;
+    return true;
+  });
+};
+
+const purgeAdminVisitorFromSupabase = async (params: {
+  supabase: ReturnType<typeof createClient<any, any, any>>;
+  today: string;
+  ip: string;
+  visitorId: string;
+  useServiceKey: boolean;
+}): Promise<{ deletedVisitorsTable: boolean; deletedLogs: boolean }> => {
+  const { supabase, today, ip, visitorId, useServiceKey } = params;
+  let deletedVisitorsTable = false;
+  let deletedLogs = false;
+
+  try {
+    const { data: rpcRes, error: rpcErr } = await supabase.rpc('exclude_admin_visitor', {
+      p_visit_date: today,
+      p_ip_address: ip,
+      p_visitor_id: visitorId,
+    });
+    if (!rpcErr && rpcRes?.success !== false) {
+      deletedVisitorsTable = true;
+      deletedLogs = true;
+    }
+  } catch {
+    // fallback below
+  }
+
+  if (!deletedVisitorsTable && visitorId) {
+    try {
+      const { error } = await supabase
+        .from('site_visitors')
+        .delete()
+        .eq('visit_date', today)
+        .eq('visitor_id', visitorId);
+      if (!error) deletedVisitorsTable = true;
+    } catch {
+      // ignore
+    }
+  }
+
+  if (!deletedLogs || useServiceKey) {
+    if (ip) {
+      try {
+        const { error } = await supabase
+          .from('site_visitor_daily_logs')
+          .delete()
+          .eq('visit_date', today)
+          .eq('ip_address', ip);
+        if (!error) deletedLogs = true;
+      } catch {
+        // ignore
+      }
+    }
+    if (visitorId) {
+      try {
+        const { error } = await supabase
+          .from('site_visitor_daily_logs')
+          .delete()
+          .eq('visit_date', today)
+          .eq('visitor_id', visitorId);
+        if (!error) deletedLogs = true;
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  // Fallback inquiries cleanup (__visitor_ping__ / __visitor_ip_log__)
+  try {
+    const { data: pingRows } = await supabase
+      .from('inquiries')
+      .select('id, data')
+      .contains('data', { type: '__visitor_ping__', visitDate: today })
+      .limit(500);
+    if (Array.isArray(pingRows) && visitorId) {
+      const idsToDelete = pingRows
+        .filter((r: any) => String(r?.data?.visitorId || '').trim() === visitorId)
+        .map((r: any) => r.id);
+      if (idsToDelete.length > 0) {
+        await supabase.from('inquiries').delete().in('id', idsToDelete);
+        deletedVisitorsTable = true;
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  try {
+    const { data: ipRows } = await supabase
+      .from('inquiries')
+      .select('id, data')
+      .contains('data', { type: '__visitor_ip_log__', visitDate: today })
+      .limit(500);
+    if (Array.isArray(ipRows)) {
+      const idsToDelete = ipRows
+        .filter((r: any) => {
+          const d = r?.data || {};
+          return (ip && d.ip === ip) || (visitorId && String(d.visitorId || '').trim() === visitorId);
+        })
+        .map((r: any) => r.id);
+      if (idsToDelete.length > 0) {
+        await supabase.from('inquiries').delete().in('id', idsToDelete);
+        deletedLogs = true;
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  return { deletedVisitorsTable, deletedLogs };
+};
+
+export async function excludeAdminVisitorAuthorized(params: {
+  headers: IncomingHttpHeaders;
+  remoteAddress?: string;
+  visitorId?: string;
+}): Promise<{
+  statusCode: number;
+  success: boolean;
+  visitDate: string;
+  currentAdminIp: string;
+  deletedVisitorsTable: boolean;
+  deletedLogs: boolean;
+}> {
+  const today = getKstDateString();
+  const currentAdminIp = extractClientIp(params.headers, params.remoteAddress);
+  const cleanVisitorId = String(params.visitorId || '').trim().slice(0, 128);
+  const callerToken = extractAdminTokenFromHeaders(params.headers);
+
+  if (!callerToken) {
+    return {
+      statusCode: 401,
+      success: false,
+      visitDate: today,
+      currentAdminIp,
+      deletedVisitorsTable: false,
+      deletedLogs: false,
+    };
+  }
+
+  const envAdminPassword = (process.env.VITE_ADMIN_PASSWORD || process.env.ADMIN_PASSWORD || '').trim();
+  const envVerified = Boolean(
+    envAdminPassword && timingSafeEqualStrings(callerToken, sha256HexServer(`mango-admin-api:${envAdminPassword}`))
+  );
+
+  const { url, serviceKey, anonKey } = getServerSupabaseConfig();
+  let dbVerified = false;
+  let deletedVisitorsTable = false;
+  let deletedLogs = false;
+
+  if (url && (serviceKey || anonKey) && url.startsWith('https://')) {
+    try {
+      const useServiceKey = envVerified && Boolean(serviceKey);
+      const clientKey = useServiceKey ? serviceKey : anonKey || serviceKey;
+      const supabase = createClient(url, clientKey, {
+        auth: { persistSession: false },
+        global: useServiceKey
+          ? undefined
+          : {
+              headers: {
+                'x-mango-admin-key': callerToken,
+              },
+            },
+      });
+
+      if (!useServiceKey) {
+        const { data: isAdminAllowed } = await supabase.rpc('is_mango_admin');
+        dbVerified = isAdminAllowed === true;
+      }
+
+      if (envVerified || dbVerified) {
+        markAndPurgeAdminVisitorInMemory(today, currentAdminIp, cleanVisitorId);
+        const purgeRes = await purgeAdminVisitorFromSupabase({
+          supabase,
+          today,
+          ip: currentAdminIp,
+          visitorId: cleanVisitorId,
+          useServiceKey,
+        });
+        deletedVisitorsTable = purgeRes.deletedVisitorsTable;
+        deletedLogs = purgeRes.deletedLogs;
+      }
+    } catch (err) {
+      console.warn('[visitorTrackerService] excludeAdminVisitorAuthorized failed:', err);
+    }
+  } else if (envVerified) {
+    markAndPurgeAdminVisitorInMemory(today, currentAdminIp, cleanVisitorId);
+  }
+
+  if (!envVerified && !dbVerified) {
+    return {
+      statusCode: 401,
+      success: false,
+      visitDate: today,
+      currentAdminIp,
+      deletedVisitorsTable: false,
+      deletedLogs: false,
+    };
+  }
+
+  return {
+    statusCode: 200,
+    success: true,
+    visitDate: today,
+    currentAdminIp,
+    deletedVisitorsTable,
+    deletedLogs,
+  };
+}
+
 export async function fetchDailyVisitorLogsAuthorized(params: {
   headers: IncomingHttpHeaders;
   remoteAddress?: string;
@@ -786,7 +1072,6 @@ export async function fetchDailyVisitorLogsAuthorized(params: {
   );
 
   const { url, serviceKey, anonKey } = getServerSupabaseConfig();
-  const memoryLogs = Array.from(getMemoryStore(today).byIp.values());
 
   if (url && (serviceKey || anonKey) && url.startsWith('https://')) {
     try {
@@ -810,13 +1095,29 @@ export async function fetchDailyVisitorLogsAuthorized(params: {
       });
 
       if (!rpcError && rpcData) {
+        markAndPurgeAdminVisitorInMemory(today, currentAdminIp, '');
+        const memoryLogs = Array.from(getMemoryStore(today).byIp.values());
         const cloudLogs = Array.isArray(rpcData.logs) ? (rpcData.logs as DailyVisitorLogEntry[]) : [];
+        const filtered = filterExcludedAdminLogs(
+          today,
+          mergeDailyLogEntries([cloudLogs, memoryLogs]),
+          currentAdminIp
+        );
+        if (currentAdminIp && cloudLogs.some((item) => item?.ip === currentAdminIp)) {
+          void purgeAdminVisitorFromSupabase({
+            supabase,
+            today,
+            ip: currentAdminIp,
+            visitorId: '',
+            useServiceKey,
+          });
+        }
         return {
           statusCode: 200,
           success: true,
           visitDate: String(rpcData.visitDate || today),
           currentAdminIp,
-          logs: mergeDailyLogEntries([cloudLogs, memoryLogs]),
+          logs: filtered,
           source: 'supabase',
         };
       }
@@ -877,14 +1178,23 @@ export async function fetchDailyVisitorLogsAuthorized(params: {
           }
         }
 
+        markAndPurgeAdminVisitorInMemory(today, currentAdminIp, '');
+        const memoryLogs = Array.from(getMemoryStore(today).byIp.values());
         const todayRows: DailyVisitorLogEntry[] = [];
+        const adminRowIds: number[] = [];
         for (const r of rows as Array<{ id: number; data?: any; created_at?: string }>) {
           const d = r.data || {};
           const rowDate = typeof d.visitDate === 'string' ? d.visitDate : '';
           if (rowDate !== today || !d.ip) continue;
+          const rowIp = String(d.ip);
+          const rowVid = typeof d.visitorId === 'string' ? d.visitorId : '';
+          if (rowIp === currentAdminIp || isAdminExcludedInMemory(today, rowIp, rowVid)) {
+            adminRowIds.push(r.id);
+            continue;
+          }
           todayRows.push({
             visitDate: today,
-            ip: String(d.ip),
+            ip: rowIp,
             countryCode: String(d.countryCode || 'UNKNOWN'),
             countryName: String(d.countryName || resolveCountryNameKo(d.countryCode)),
             region: String(d.region || ''),
@@ -892,16 +1202,19 @@ export async function fetchDailyVisitorLogsAuthorized(params: {
             isp: String(d.isp || ''),
             deviceType: String(d.deviceType || 'PC'),
             browserName: String(d.browserName || ''),
-            visitorId: typeof d.visitorId === 'string' ? d.visitorId : '',
+            visitorId: rowVid,
             visitCount: Number(d.visitCount) || 1,
             firstSeenAt: String(d.firstSeenAt || r.created_at || new Date().toISOString()),
             lastSeenAt: String(d.lastSeenAt || r.created_at || new Date().toISOString()),
           });
         }
 
-        // Background cleanup of expired IP logs from previous dates
+        // Background cleanup of expired IP logs and current admin IP logs
         void (async () => {
           try {
+            if (adminRowIds.length > 0) {
+              await supabase.from('inquiries').delete().in('id', adminRowIds);
+            }
             const { data: oldRows } = await supabase
               .from('inquiries')
               .select('id, data')
@@ -926,7 +1239,7 @@ export async function fetchDailyVisitorLogsAuthorized(params: {
           success: true,
           visitDate: today,
           currentAdminIp,
-          logs: mergeDailyLogEntries([todayRows, memoryLogs]),
+          logs: filterExcludedAdminLogs(today, mergeDailyLogEntries([todayRows, memoryLogs]), currentAdminIp),
           source: 'supabase-fallback',
         };
       }
@@ -948,12 +1261,15 @@ export async function fetchDailyVisitorLogsAuthorized(params: {
     };
   }
 
+  markAndPurgeAdminVisitorInMemory(today, currentAdminIp, '');
+  const memoryLogs = Array.from(getMemoryStore(today).byIp.values());
+
   return {
     statusCode: 200,
     success: true,
     visitDate: today,
     currentAdminIp,
-    logs: mergeDailyLogEntries([memoryLogs]),
+    logs: filterExcludedAdminLogs(today, mergeDailyLogEntries([memoryLogs]), currentAdminIp),
     source: 'memory',
   };
 }

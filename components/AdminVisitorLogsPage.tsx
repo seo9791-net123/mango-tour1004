@@ -248,7 +248,7 @@ const AdminVisitorLogsPage: React.FC<Props> = ({
             </button>
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>봇 · 크롤러 · 데이터센터 IP 자동 제외</span>
+              <span>봇 · 크롤러 · 관리자 접속 자동 제외</span>
             </span>
           </div>
 
@@ -352,7 +352,7 @@ const AdminVisitorLogsPage: React.FC<Props> = ({
               <span className="text-xs font-bold text-emerald-800">개 IP</span>
             )}
           </div>
-          <p className="mt-1 text-[11px] text-emerald-700">00:00 이후 봇 제외 고유 IP</p>
+          <p className="mt-1 text-[11px] text-emerald-700">00:00 이후 봇·관리자 제외 고유 IP</p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
@@ -539,7 +539,7 @@ const AdminVisitorLogsPage: React.FC<Props> = ({
                 : '검색/필터 조건에 일치하는 접속 기록이 없습니다.'}
             </p>
             <p className="text-xs text-gray-500 max-w-md mx-auto">
-              검색 엔진 봇(Google, Naver 등), 크롤러, 서버 자동 접속은 필터링되어 제외되며, 매일 한국시간 00:00에 목록이 초기화되어 새로 시작됩니다.
+              검색 엔진 봇(Google, Naver 등), 크롤러, 관리자 접속은 필터링되어 제외되며, 매일 한국시간 00:00에 목록이 초기화되어 새로 시작됩니다.
             </p>
           </div>
         ) : (

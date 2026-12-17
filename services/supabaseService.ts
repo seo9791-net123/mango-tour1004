@@ -248,6 +248,8 @@ export interface DailyVisitorLogsResponse {
 const VISITOR_UID_KEY = 'mango_visitor_uid_v1';
 const VISITOR_RECORDED_DATE_KEY = 'mango_visit_recorded_date_v1';
 const VISITOR_SESSION_PING_KEY = 'mango_visit_ip_logged_v2';
+const VISITOR_ADMIN_EXCLUDED_DATE_KEY = 'mango_visit_admin_excluded_date_v1';
+const VISITOR_UNPURGED_ADMIN_DATE_KEY = 'mango_visit_unpurged_admin_date_v1';
 const LOCAL_VISITOR_STATS_KEY = 'mango_local_visitor_stats_v1';
 const LOCAL_DAILY_VISITOR_LOGS_KEY = 'mango_local_daily_visitor_logs_v1';
 
@@ -435,8 +437,73 @@ const incrementLocalVisitorCount = (today: string): void => {
   }
 };
 
+const decrementLocalVisitorCount = (today: string): void => {
+  try {
+    const raw = localStorage.getItem(LOCAL_VISITOR_STATS_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) || {};
+    const startDate =
+      typeof parsed.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.startDate)
+        ? parsed.startDate
+        : today;
+    const dailyCounts: Record<string, number> =
+      parsed.dailyCounts && typeof parsed.dailyCounts === 'object' ? { ...parsed.dailyCounts } : {};
+    if (today in dailyCounts) {
+      dailyCounts[today] = Math.max(0, (Number(dailyCounts[today]) || 0) - 1);
+      localStorage.setItem(LOCAL_VISITOR_STATS_KEY, JSON.stringify({ startDate, dailyCounts }));
+    }
+  } catch {
+    // ignore storage errors
+  }
+};
+
+const removeLocalDailyVisitorLogsByAdmin = (today: string, ip?: string, visitorId?: string): void => {
+  try {
+    const raw = localStorage.getItem(LOCAL_DAILY_VISITOR_LOGS_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) || {};
+    if (parsed.date !== today || !Array.isArray(parsed.logs)) return;
+    const filtered = (parsed.logs as DailyVisitorLog[]).filter((item) => {
+      if (ip && item.ip === ip) return false;
+      if (visitorId && item.visitorId === visitorId) return false;
+      return true;
+    });
+    localStorage.setItem(LOCAL_DAILY_VISITOR_LOGS_KEY, JSON.stringify({ date: today, logs: filtered }));
+  } catch {
+    // ignore storage errors
+  }
+};
+
+const isCurrentAdminSession = (): boolean => {
+  if (getAdminSessionToken()) return true;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const rawUser = localStorage.getItem('mango_user');
+      if (rawUser) {
+        const parsed = JSON.parse(rawUser);
+        if (parsed && typeof parsed === 'object' && parsed.role === 'admin') {
+          return true;
+        }
+      }
+    }
+  } catch {
+    // ignore parse errors
+  }
+  return false;
+};
+
+const isTodayAdminExcluded = (today: string): boolean => {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(VISITOR_ADMIN_EXCLUDED_DATE_KEY) === today;
+  } catch {
+    return false;
+  }
+};
+
 let inFlightVisitKey = '';
 let inFlightVisitPromise: Promise<{ recorded: boolean; alreadyCounted?: boolean; skipped?: boolean; mode?: 'supabase' | 'supabase-fallback' | 'local' }> | null = null;
+let inFlightAdminExcludePromise: Promise<void> | null = null;
+let lastAdminExcludeRunAt = 0;
 
 export const supabaseService = {
   /**
@@ -449,7 +516,24 @@ export const supabaseService = {
       menuItems: SUB_MENU_ITEMS,
       products: INITIAL_PRODUCTS,
       videos: INITIAL_VIDEOS,
-      posts: INITIAL_POSTS,
+      posts: await (async () => {
+        try {
+          const idbPosts = await storageService.getItem<CommunityPost[]>('mango_posts');
+          if (Array.isArray(idbPosts) && idbPosts.length > 0) {
+            return idbPosts.filter((p) => !p?.isDeleted);
+          }
+        } catch {}
+        try {
+          const localPosts = localStorage.getItem('mango_posts_db');
+          if (localPosts) {
+            const parsed = JSON.parse(localPosts);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              return (parsed as CommunityPost[]).filter((p) => !p?.isDeleted);
+            }
+          }
+        } catch {}
+        return INITIAL_POSTS;
+      })(),
       pageContents: INITIAL_PAGE_CONTENTS,
       popup: INITIAL_POPUP,
       recommendedDiscountPopup: INITIAL_RECOMMENDED_DISCOUNT_POPUP,
@@ -582,7 +666,8 @@ export const supabaseService = {
         .order('id', { ascending: false });
       const posts: CommunityPost[] = (postsData && postsData.length > 0) 
         ? postsData
-            .map(p => p.data || p)
+            .map(p => (p.data || p) as CommunityPost)
+            .filter(p => !p?.isDeleted)
             .sort((a: CommunityPost, b: CommunityPost) => (b.date || '').localeCompare(a.date || ''))
         : INITIAL_POSTS;
 
@@ -842,6 +927,57 @@ export const supabaseService = {
     } catch (e) {
       console.warn(`Failed to sync ${tableName} to Supabase:`, e);
       throw e;
+    }
+  },
+
+  async upsertPost(post: CommunityPost) {
+    const supabase = getSupabase();
+    if (!supabase || !isSupabaseConfigured) {
+      return { success: true, skipped: true };
+    }
+    try {
+      const { error } = await supabase
+        .from('posts')
+        .upsert(
+          {
+            id: String(post.id),
+            data: post,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'id' }
+        );
+      if (error) throw error;
+      return { success: true };
+    } catch (e) {
+      console.warn('Failed to upsert single post to Supabase:', e);
+      return { success: false, error: e };
+    }
+  },
+
+  async deletePost(post: CommunityPost) {
+    const supabase = getSupabase();
+    if (!supabase || !isSupabaseConfigured) {
+      return { success: true, skipped: true };
+    }
+    try {
+      const { error } = await supabase
+        .from('posts')
+        .delete()
+        .eq('id', String(post.id));
+      if (!error) return { success: true };
+
+      const { error: updateErr } = await supabase
+        .from('posts')
+        .update({
+          data: { ...post, isDeleted: true },
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', String(post.id));
+      if (updateErr) throw updateErr;
+      return { success: true, softDeleted: true };
+    } catch (e) {
+      console.warn('Failed to delete single post in Supabase:', e);
+      return { success: false, error: e };
     }
   },
 
@@ -1848,7 +1984,7 @@ export const supabaseService = {
   },
 
   /**
-   * 실제 방문자 1일 1회 집계 기록 + 실제 접속 IP/국가 기록 (봇/크롤러 및 중복 새로고침 제외, KST 날짜 기준)
+   * 실제 방문자 1일 1회 집계 기록 + 실제 접속 IP/국가 기록 (봇/크롤러, 관리자 접속 및 중복 새로고침 제외, KST 날짜 기준)
    */
   async recordDailyVisit(): Promise<{
     recorded: boolean;
@@ -1856,11 +1992,12 @@ export const supabaseService = {
     skipped?: boolean;
     mode?: 'supabase' | 'supabase-fallback' | 'local';
   }> {
-    if (isAutomatedBotClient()) {
+    const today = getKstDateString();
+
+    if (isAutomatedBotClient() || isCurrentAdminSession() || isTodayAdminExcluded(today)) {
       return { recorded: false, skipped: true };
     }
 
-    const today = getKstDateString();
     let alreadyCountedToday = false;
     let alreadyPingedSession = false;
     try {
@@ -1883,10 +2020,11 @@ export const supabaseService = {
       const visitorId = getOrCreateVisitorUid();
       const supabase = getSupabase();
 
-      // 1단계: 서버(/api/visitors/record)에서 실제 IP/국가 추출 및 봇 IP/UA 필터링 수행
+      // 1단계: 서버(/api/visitors/record)에서 실제 IP/국가 추출 및 봇/관리자 IP 필터링 수행
       let serverCheck: {
         recorded?: boolean;
         isBot?: boolean;
+        isAdmin?: boolean;
         savedToCloud?: boolean;
         visitor?: {
           ip: string;
@@ -1904,7 +2042,7 @@ export const supabaseService = {
         const res = await fetch('/api/visitors/record', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ visitorId }),
+          body: JSON.stringify({ visitorId, isAdmin: isCurrentAdminSession() }),
         });
         if (res.ok) {
           serverCheck = await res.json();
@@ -1915,7 +2053,12 @@ export const supabaseService = {
         console.warn('[recordDailyVisit] /api/visitors/record fetch failed:', err);
       }
 
-      if (serverCheck?.isBot) {
+      if (serverCheck?.isBot || serverCheck?.isAdmin) {
+        if (serverCheck?.isAdmin) {
+          try {
+            localStorage.setItem(VISITOR_ADMIN_EXCLUDED_DATE_KEY, today);
+          } catch {}
+        }
         return { recorded: false, skipped: true };
       }
 
@@ -2070,7 +2213,166 @@ export const supabaseService = {
   },
 
   /**
-   * 관리자 대시보드용 일일/전체 방문자 수 조회 (KST 오늘 기준)
+   * 관리자 접속 시 당일 방문자 수 및 IP 로그에서 관리자 본인 접속 기록을 즉시 제외/정리합니다.
+   */
+  async excludeAdminFromVisitorStats(options?: { force?: boolean; isAdmin?: boolean }): Promise<void> {
+    if (!options?.isAdmin && !isCurrentAdminSession()) return;
+    const today = getKstDateString();
+    const visitorId = getOrCreateVisitorUid();
+
+    let wasRecordedLocallyToday = false;
+    try {
+      localStorage.setItem(VISITOR_ADMIN_EXCLUDED_DATE_KEY, today);
+      if (localStorage.getItem(VISITOR_RECORDED_DATE_KEY) === today) {
+        wasRecordedLocallyToday = true;
+        decrementLocalVisitorCount(today);
+        localStorage.removeItem(VISITOR_RECORDED_DATE_KEY);
+      }
+      if (sessionStorage.getItem(VISITOR_SESSION_PING_KEY) === today) {
+        sessionStorage.removeItem(VISITOR_SESSION_PING_KEY);
+      }
+      localStorage.removeItem('mango_ip_logged_date_v2');
+    } catch {
+      // ignore storage errors
+    }
+
+    removeLocalDailyVisitorLogsByAdmin(today, undefined, visitorId);
+
+    const now = Date.now();
+    if (!options?.force && !wasRecordedLocallyToday && inFlightAdminExcludePromise) {
+      return inFlightAdminExcludePromise;
+    }
+    if (!options?.force && !wasRecordedLocallyToday && now - lastAdminExcludeRunAt < 10000) {
+      return;
+    }
+
+    inFlightAdminExcludePromise = (async () => {
+      lastAdminExcludeRunAt = Date.now();
+      const adminToken = getAdminSessionToken();
+      const supabase = getSupabase();
+      let currentAdminIp = '';
+      let deletedVisitorsTable = false;
+
+      if (adminToken) {
+        try {
+          const res = await fetch('/api/visitors/exclude-admin', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-mango-admin-key': adminToken,
+            },
+            body: JSON.stringify({ visitorId }),
+          });
+          if (res.ok) {
+            const json = await res.json().catch(() => null);
+            if (json?.currentAdminIp) currentAdminIp = String(json.currentAdminIp);
+            if (json?.deletedVisitorsTable) deletedVisitorsTable = true;
+          }
+        } catch {
+          // ignore server exclude failure
+        }
+      }
+
+      if (currentAdminIp) {
+        removeLocalDailyVisitorLogsByAdmin(today, currentAdminIp, visitorId);
+      }
+
+      if (supabase && isSupabaseConfigured && adminToken) {
+        try {
+          if (!deletedVisitorsTable) {
+            const { data: rpcRes, error: rpcErr } = await supabase.rpc('exclude_admin_visitor', {
+              p_visit_date: today,
+              p_ip_address: currentAdminIp,
+              p_visitor_id: visitorId,
+            });
+            if (!rpcErr && rpcRes?.success !== false) {
+              deletedVisitorsTable = true;
+            }
+          }
+
+          if (!deletedVisitorsTable && visitorId) {
+            const { error: delVisitorErr } = await supabase
+              .from('site_visitors')
+              .delete()
+              .eq('visit_date', today)
+              .eq('visitor_id', visitorId);
+            if (!delVisitorErr) deletedVisitorsTable = true;
+          }
+
+          if (currentAdminIp) {
+            await supabase
+              .from('site_visitor_daily_logs')
+              .delete()
+              .eq('visit_date', today)
+              .eq('ip_address', currentAdminIp);
+          }
+          if (visitorId) {
+            await supabase
+              .from('site_visitor_daily_logs')
+              .delete()
+              .eq('visit_date', today)
+              .eq('visitor_id', visitorId);
+          }
+
+          // Fallback inquiries cleanup (__visitor_ping__ / __visitor_ip_log__)
+          const [{ data: pingRows }, { data: ipRows }] = await Promise.all([
+            supabase
+              .from('inquiries')
+              .select('id, data')
+              .contains('data', { type: '__visitor_ping__', visitDate: today })
+              .limit(500),
+            supabase
+              .from('inquiries')
+              .select('id, data')
+              .contains('data', { type: '__visitor_ip_log__', visitDate: today })
+              .limit(500),
+          ]);
+
+          const idsToDelete: number[] = [];
+          if (Array.isArray(pingRows) && visitorId) {
+            for (const row of pingRows as Array<{ id: number; data?: any }>) {
+              if (String(row?.data?.visitorId || '').trim() === visitorId) {
+                idsToDelete.push(row.id);
+              }
+            }
+          }
+          if (Array.isArray(ipRows)) {
+            for (const row of ipRows as Array<{ id: number; data?: any }>) {
+              const d = row?.data || {};
+              if (
+                (currentAdminIp && d.ip === currentAdminIp) ||
+                (visitorId && String(d.visitorId || '').trim() === visitorId)
+              ) {
+                idsToDelete.push(row.id);
+              }
+            }
+          }
+          if (idsToDelete.length > 0) {
+            await supabase.from('inquiries').delete().in('id', idsToDelete);
+          }
+        } catch (err) {
+          console.warn('[excludeAdminFromVisitorStats] Supabase cleanup skipped:', err);
+        }
+      }
+
+      try {
+        if (deletedVisitorsTable) {
+          localStorage.removeItem(VISITOR_UNPURGED_ADMIN_DATE_KEY);
+        } else if (wasRecordedLocallyToday && supabase && isSupabaseConfigured) {
+          localStorage.setItem(VISITOR_UNPURGED_ADMIN_DATE_KEY, today);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    })().finally(() => {
+      inFlightAdminExcludePromise = null;
+    });
+
+    return inFlightAdminExcludePromise;
+  },
+
+  /**
+   * 관리자 대시보드용 일일/전체 방문자 수 조회 (KST 오늘 기준, 관리자 접속 제외)
    */
   async getVisitorStats(): Promise<VisitorStats> {
     const today = getKstDateString();
@@ -2105,6 +2407,15 @@ export const supabaseService = {
       };
     }
 
+    let unpurgedTodayOffset = 0;
+    try {
+      if (localStorage.getItem(VISITOR_UNPURGED_ADMIN_DATE_KEY) === today) {
+        unpurgedTodayOffset = 1;
+      }
+    } catch {
+      // ignore
+    }
+
     try {
       // 1차: 전용 집계 RPC (get_visitor_stats) - 개인정보 없이 일일/전체 카운터만 반환
       const { data: rpcData, error: rpcError } = await supabase.rpc('get_visitor_stats', {
@@ -2112,9 +2423,11 @@ export const supabaseService = {
       });
 
       if (!rpcError && rpcData) {
+        const rawToday = Number(rpcData.todayVisitors ?? 0);
+        const rawTotal = Number(rpcData.totalVisitors ?? 0);
         return {
-          todayVisitors: Number(rpcData.todayVisitors ?? 0),
-          totalVisitors: Number(rpcData.totalVisitors ?? 0),
+          todayVisitors: Math.max(0, rawToday - unpurgedTodayOffset),
+          totalVisitors: Math.max(0, rawTotal - unpurgedTodayOffset),
           todayDate: today,
           startDate: String(rpcData.startDate || today),
           source: 'supabase',
@@ -2184,10 +2497,11 @@ export const supabaseService = {
 
         if (!rows || rows.length === 0) break;
 
+        const selfVisitorId = getOrCreateVisitorUid();
         for (const r of rows as Array<{ visit_date?: string; visitor_id?: string }>) {
           const d = String(r.visit_date || '').slice(0, 10);
           const v = String(r.visitor_id || '').trim();
-          if (!d || !v) continue;
+          if (!d || !v || (selfVisitorId && v === selfVisitorId)) continue;
           const composite = `${d}::${v}`;
           seenKeys.add(composite);
           if (d === today) todayKeys.add(composite);
@@ -2238,6 +2552,7 @@ export const supabaseService = {
 
         if (!pingRows || pingRows.length === 0) break;
 
+        const selfFallbackVisitorId = getOrCreateVisitorUid();
         for (const row of pingRows as Array<{ data?: any; created_at?: string }>) {
           const payload = row?.data || {};
           const visitDate =
@@ -2247,7 +2562,7 @@ export const supabaseService = {
                 ? getKstDateString(new Date(row.created_at))
                 : '';
           const visitorId = typeof payload.visitorId === 'string' ? payload.visitorId.trim() : '';
-          if (!visitDate || !visitorId) continue;
+          if (!visitDate || !visitorId || (selfFallbackVisitorId && visitorId === selfFallbackVisitorId)) continue;
           const composite = `${visitDate}::${visitorId}`;
           fallbackSeen.add(composite);
           if (visitDate === today) fallbackToday.add(composite);
@@ -2454,8 +2769,12 @@ export const supabaseService = {
     }
 
     const localLogs = !supabase || !isSupabaseConfigured ? readLocalDailyVisitorLogs(today) : [];
+    const selfVisitorId = getOrCreateVisitorUid();
     const merged = mergeVisitorLogsByIp([cloudLogs, serverLogs, localLogs]).filter(
-      (item) => item.visitDate === today
+      (item) =>
+        item.visitDate === today &&
+        (!currentAdminIp || item.ip !== currentAdminIp) &&
+        (!selfVisitorId || item.visitorId !== selfVisitorId)
     );
 
     const resolvedSource: DailyVisitorLogsResponse['source'] =

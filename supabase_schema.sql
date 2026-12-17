@@ -469,11 +469,15 @@ ALTER TABLE public.site_visitors ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Public insert site_visitors" ON public.site_visitors;
 DROP POLICY IF EXISTS "Admin read site_visitors" ON public.site_visitors;
+DROP POLICY IF EXISTS "Admin delete site_visitors" ON public.site_visitors;
 CREATE POLICY "Public insert site_visitors"
   ON public.site_visitors FOR INSERT
   WITH CHECK (length(trim(visitor_id)) BETWEEN 8 AND 128);
 CREATE POLICY "Admin read site_visitors"
   ON public.site_visitors FOR SELECT
+  USING (public.is_mango_admin());
+CREATE POLICY "Admin delete site_visitors"
+  ON public.site_visitors FOR DELETE
   USING (public.is_mango_admin());
 
 CREATE OR REPLACE FUNCTION public.record_site_visit(p_visit_date TEXT, p_visitor_id TEXT)
@@ -505,6 +509,55 @@ BEGIN
   ON CONFLICT (visit_date, visitor_id) DO NOTHING;
 
   RETURN jsonb_build_object('success', true, 'visitDate', to_char(v_date, 'YYYY-MM-DD'));
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.exclude_admin_visitor(
+  p_visit_date TEXT,
+  p_ip_address TEXT DEFAULT '',
+  p_visitor_id TEXT DEFAULT ''
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_kst_today DATE := (NOW() AT TIME ZONE 'Asia/Seoul')::date;
+  v_date DATE := v_kst_today;
+  v_ip TEXT := left(trim(COALESCE(p_ip_address, '')), 64);
+  v_visitor_id TEXT := left(trim(COALESCE(p_visitor_id, '')), 128);
+  v_deleted_visitors INTEGER := 0;
+  v_deleted_logs INTEGER := 0;
+BEGIN
+  IF NOT public.is_mango_admin() THEN
+    RAISE EXCEPTION 'Admin authentication required' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_visit_date IS NOT NULL AND p_visit_date ~ '^\d{4}-\d{2}-\d{2}$' THEN
+    v_date := p_visit_date::date;
+  END IF;
+
+  IF v_visitor_id <> '' THEN
+    DELETE FROM public.site_visitors
+    WHERE visit_date = v_date AND visitor_id = v_visitor_id;
+    GET DIAGNOSTICS v_deleted_visitors = ROW_COUNT;
+
+    DELETE FROM public.site_visitor_daily_logs
+    WHERE visit_date = v_date AND visitor_id = v_visitor_id;
+    GET DIAGNOSTICS v_deleted_logs = ROW_COUNT;
+  END IF;
+
+  IF v_ip <> '' THEN
+    DELETE FROM public.site_visitor_daily_logs
+    WHERE visit_date = v_date AND ip_address = v_ip;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'success', true,
+    'deletedVisitors', v_deleted_visitors,
+    'deletedLogs', v_deleted_logs
+  );
 END;
 $$;
 
@@ -542,6 +595,7 @@ END;
 $$;
 
 GRANT EXECUTE ON FUNCTION public.record_site_visit(TEXT, TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.exclude_admin_visitor(TEXT, TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_visitor_stats(TEXT) TO anon, authenticated;
 
 -- 7) 일일 실제 방문자 국가 · IP 상세 로그 (봇 제외, KST 00:00 자동 초기화)

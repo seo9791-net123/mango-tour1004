@@ -278,7 +278,7 @@ const AdminDashboard: React.FC<Props> = ({
   const loadVisitorStats = useCallback(async () => {
     setIsLoadingVisitorStats(true);
     try {
-      await supabaseService.recordDailyVisit();
+      await supabaseService.excludeAdminFromVisitorStats();
       const stats = await supabaseService.getVisitorStats();
       setVisitorStats(stats);
     } catch (e) {

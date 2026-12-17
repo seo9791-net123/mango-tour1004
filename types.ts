@@ -102,21 +102,43 @@ export interface Comment {
   isAdmin?: boolean;
 }
 
+export interface PostContentBlock {
+  id: string;
+  type: 'text' | 'image';
+  text?: string;
+  url?: string;
+}
+
+export interface LegacyPostBlock {
+  id?: string;
+  type?: string;
+  text?: string;
+  content?: string;
+  url?: string;
+  src?: string;
+}
+
 export interface CommunityPost {
   id: string;
   title: string;
   content: string;
+  contentBlocks?: PostContentBlock[]; // 네이버 블로그형 글·사진 순서 블록
+  blocks?: LegacyPostBlock[];         // 구형/대체 블록 구조 호환
   author: string;
   date: string;
   region?: string;
   theme?: string;
-  image?: string;     // Added for photo uploads
-  comments: Comment[]; // Added for reviews/comments
-  views: number;      // Added for view count
-  likes?: number;     // Added for like count
+  image?: string;          // 대표 썸네일 이미지 (기존 호환)
+  imageUrl?: string;       // 대표 썸네일 이미지 (단일 문자열 호환)
+  images?: string[];       // 본문 내 삽입된 전체 사진 목록
+  comments: Comment[];
+  views: number;
+  likes?: number;
   isPrivate?: boolean;
-  password?: string;
+  password?: string;       // 구형 비밀번호 호환
+  passwordHash?: string;   // SHA-256 솔트 해시된 4자리 수정/삭제 비밀번호
   adminReply?: string;
+  isDeleted?: boolean;     // 작성자 본인 삭제 시 소프트 삭제 플래그
 }
 
 export interface ChatMessage {

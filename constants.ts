@@ -124,7 +124,7 @@ export const INITIAL_POSTS: CommunityPost[] = [
     theme: '골프 여행',
     views: 276,
     likes: 49,
-    image: 'https://images.unsplash.com/photo-1628753232870-6da09a967c9c?q=80&w=1000&auto=format&fit=crop',
+    image: '/images/products/dalat-golf-pine.jpg',
     comments: [
       { id: 'c26-12-1', author: '커플골퍼', content: '9월에 달랏 비는 많이 안 왔나요? 아침저녁 쌀쌀하다고 해서 옷차림 고민 중입니다.', date: '2026-09-18' },
       { id: 'c26-12-2', author: '부부라운딩', content: '오후에 잠깐 소나기 지나가는 날도 있었지만 라운딩엔 지장 없었어요! 얇은 바람막이 꼭 챙기세요.', date: '2026-09-18' },
@@ -274,7 +274,7 @@ export const INITIAL_POSTS: CommunityPost[] = [
     theme: '단체 여행',
     views: 164,
     likes: 22,
-    image: 'https://images.unsplash.com/photo-1623122046188-4b775494d49e?q=80&w=1000&auto=format&fit=crop',
+    image: '/images/products/muine-tour-dunes.jpg',
     comments: [
       { id: 'c26-04-1', author: '40대청춘', content: '골프 치는 친구랑 안 치는 친구 섞여 있을 때 무이네가 동선 맞추기 진짜 좋겠네요!', date: '2026-03-09' },
       { id: 'c26-04-2', author: '동창회총무', content: '맞아요! 리조트랑 골프장이 바로 붙어 있어서 오후 2~3시면 합류하기 딱 좋습니다.', date: '2026-03-09' },
@@ -292,7 +292,7 @@ export const INITIAL_POSTS: CommunityPost[] = [
     theme: '골프 여행',
     views: 176,
     likes: 26,
-    image: 'https://images.unsplash.com/photo-1592919505780-30395071b483?q=80&w=1000&auto=format&fit=crop',
+    image: '/images/products/hcm-golf-day.jpg',
     comments: [
       { id: 'c26-03-1', author: '호치민첫방문', content: '트윈도브스 GC에서 떤선녓까지 차로 얼마나 걸리나요?', date: '2026-02-10' },
       { id: 'c26-03-2', author: '라베도전자', content: '막히지 않는 시간대 기준 50분~1시간 정도 걸렸습니다!', date: '2026-02-10' },

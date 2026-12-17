@@ -505,14 +505,22 @@ const App: React.FC = () => {
     return INITIAL_NOTICES;
   });
   const [customPackages, setCustomPackages] = useState<CustomTripPackage[]>(() => {
-    const saved = localStorage.getItem('mango_custom_packages_db');
-    const raw = saved ? JSON.parse(saved) : INITIAL_CUSTOM_PACKAGES;
-    return cleanCustomPackages(raw);
+    try {
+      const saved = localStorage.getItem('mango_custom_packages_db');
+      const raw = saved ? JSON.parse(saved) : INITIAL_CUSTOM_PACKAGES;
+      return cleanCustomPackages(Array.isArray(raw) ? raw : INITIAL_CUSTOM_PACKAGES);
+    } catch {
+      return cleanCustomPackages(INITIAL_CUSTOM_PACKAGES);
+    }
   });
   const [masterOptionPool, setMasterOptionPool] = useState<MasterOptionPool>(() => {
-    const saved = localStorage.getItem('mango_master_options_pool_db');
-    const raw = saved ? JSON.parse(saved) : INITIAL_MASTER_OPTION_POOL;
-    return cleanMasterOptionPool(raw);
+    try {
+      const saved = localStorage.getItem('mango_master_options_pool_db');
+      const raw = saved ? JSON.parse(saved) : INITIAL_MASTER_OPTION_POOL;
+      return cleanMasterOptionPool(raw && typeof raw === 'object' ? raw : INITIAL_MASTER_OPTION_POOL);
+    } catch {
+      return cleanMasterOptionPool(INITIAL_MASTER_OPTION_POOL);
+    }
   });
   const [quotationSettings, setQuotationSettings] = useState<QuotationVisibilitySettings>(() => {
     try {
@@ -920,13 +928,18 @@ const App: React.FC = () => {
             } catch {}
           }
           if (Array.isArray(data.posts) && data.posts.length > 0) {
+            const validCloudPosts = data.posts.filter(
+              (p: any): p is CommunityPost => Boolean(p && typeof p === 'object') && !p.isDeleted
+            );
             const legacySeedIds = new Set(['post1', 'post2', 'post3', 'post4', 'post5']);
-            const isOnlyLegacySeed = data.posts.every((p: CommunityPost) => legacySeedIds.has(String(p.id)));
+            const isOnlyLegacySeed =
+              validCloudPosts.length > 0 &&
+              validCloudPosts.every((p: CommunityPost) => legacySeedIds.has(String(p.id)));
             if (isOnlyLegacySeed) {
               setPosts(INITIAL_POSTS);
               supabaseService.syncCollection('posts', INITIAL_POSTS).catch(() => {});
             } else {
-              const filteredNewPosts = data.posts.filter((p: CommunityPost) => !legacySeedIds.has(String(p.id)));
+              const filteredNewPosts = validCloudPosts.filter((p: CommunityPost) => !legacySeedIds.has(String(p.id)));
               if (filteredNewPosts.length > 0) {
                 setPosts(filteredNewPosts);
                 if (filteredNewPosts.length !== data.posts.length) {
@@ -1052,8 +1065,12 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!isDataLoaded || hasTriggeredDailyVisitRef.current) return;
     hasTriggeredDailyVisitRef.current = true;
+    if (user?.role === 'admin') {
+      void supabaseService.excludeAdminFromVisitorStats();
+      return;
+    }
     void supabaseService.recordDailyVisit();
-  }, [isDataLoaded]);
+  }, [isDataLoaded, user?.role]);
 
   // Update Handlers (Updates State, LocalStorage, and Supabase)
   const handleUpdateHeroImages = async (
@@ -1428,6 +1445,9 @@ const App: React.FC = () => {
             : [authenticatedUser, ...prev];
         });
         setUser(authenticatedUser);
+        if (authenticatedUser.role === 'admin') {
+          void supabaseService.excludeAdminFromVisitorStats({ force: true, isAdmin: true });
+        }
         setShowAuthModal(false);
         resetAuthFields();
       } finally {
