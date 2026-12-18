@@ -572,7 +572,6 @@ const HeroSlider: React.FC<Props> = ({ images, onActionClick }) => {
           role="dialog"
           aria-modal="true"
           aria-labelledby="hero-all-banners-title"
-          onClick={() => setShowAllModal(false)}
         >
           <div
             className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col max-h-[85vh] animate-scale-in"

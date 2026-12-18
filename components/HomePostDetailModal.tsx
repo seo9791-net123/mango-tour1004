@@ -10,6 +10,7 @@ import {
 } from '../utils/postImageUtils';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import BackButton from './BackButton';
+import PhotoSectionBlockView from './PhotoSectionBlockView';
 import { appConfirm } from '../services/dialogService';
 
 interface Props {
@@ -114,7 +115,13 @@ const HomePostDetailModal: React.FC<Props> = ({
   const hasContentBlocks = safeContentBlocks.length > 0;
   const contentBlocksHaveImages =
     hasContentBlocks &&
-    safeContentBlocks.some((b) => b.type === 'image' && Boolean(preserveOriginalImageUrl(b.url)));
+    safeContentBlocks.some(
+      (b) =>
+        (b.type === 'image' && Boolean(preserveOriginalImageUrl(b.url))) ||
+        (b.type === 'photoSection' &&
+          Array.isArray(b.slots) &&
+          b.slots.some((s) => Boolean(preserveOriginalImageUrl(s?.url))))
+    );
 
   const coverFallbackChain = getPostThumbnailFallbackChain(post) || [];
   const topCoverUrl = coverFallbackChain?.[coverCandidateIdx] || '';
@@ -126,7 +133,6 @@ const HomePostDetailModal: React.FC<Props> = ({
     <div
       className="fixed inset-0 z-[10000] bg-black/55 min-[769px]:bg-[#F5F7F6] pt-safe min-[769px]:pt-0 flex items-end min-[769px]:block justify-center p-0 backdrop-blur-sm min-[769px]:backdrop-blur-none min-[769px]:overflow-y-auto animate-fade-in overscroll-contain"
       style={{ WebkitOverflowScrolling: 'touch' }}
-      onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="home-review-modal-title"
@@ -236,6 +242,15 @@ const HomePostDetailModal: React.FC<Props> = ({
 
               {safeContentBlocks.map((block, bIdx) => {
                 const blockKey = String(block?.id ?? `block-${bIdx}`);
+                if (block?.type === 'photoSection') {
+                  return (
+                    <PhotoSectionBlockView
+                      key={blockKey}
+                      block={block}
+                      postTitle={postTitle}
+                    />
+                  );
+                }
                 if (block?.type === 'image') {
                   const rawUrl = preserveOriginalImageUrl(block.url);
                   const activeUrl = rescuedUrls?.[blockKey] || rawUrl;

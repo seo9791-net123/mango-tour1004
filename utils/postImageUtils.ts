@@ -80,7 +80,14 @@ export const getPostImageCandidates = (post?: CommunityPost | null): string[] =>
 
   if (Array.isArray(post.contentBlocks)) {
     for (const block of post.contentBlocks) {
-      if (block && block.type === 'image') pushIfValid(block.url);
+      if (!block) continue;
+      if (block.type === 'image') {
+        pushIfValid(block.url);
+      } else if (block.type === 'photoSection' && Array.isArray(block.slots)) {
+        for (const slot of block.slots) {
+          pushIfValid(slot?.url);
+        }
+      }
     }
   }
 
@@ -117,12 +124,32 @@ export const getPostPhotoCount = (post?: CommunityPost | null): number =>
 export const getPostSnippetText = (post?: CommunityPost | null): string => {
   if (!post || typeof post !== 'object') return '';
   if (Array.isArray(post.contentBlocks) && post.contentBlocks.length > 0) {
-    const combined = post.contentBlocks
-      .filter((b) => b && b.type === 'text' && typeof b.text === 'string')
-      .map((b) => stripHtmlImgTags(b.text))
-      .filter(Boolean)
-      .join(' ')
-      .trim();
+    const parts: string[] = [];
+    for (const b of post.contentBlocks) {
+      if (!b) continue;
+      if (b.type === 'text' && typeof b.text === 'string') {
+        const clean = stripHtmlImgTags(b.text);
+        if (clean) parts.push(clean);
+      } else if (b.type === 'photoSection') {
+        if (typeof b.sectionTitle === 'string' && b.sectionTitle.trim()) {
+          parts.push(b.sectionTitle.trim());
+        }
+        if (typeof b.description === 'string' && b.description.trim()) {
+          parts.push(b.description.trim());
+        }
+        if (Array.isArray(b.slots)) {
+          for (const slot of b.slots) {
+            if (typeof slot?.subtitle === 'string' && slot.subtitle.trim()) {
+              parts.push(slot.subtitle.trim());
+            }
+            if (typeof slot?.description === 'string' && slot.description.trim()) {
+              parts.push(slot.description.trim());
+            }
+          }
+        }
+      }
+    }
+    const combined = parts.join(' ').trim();
     if (combined) return combined;
   }
   if (Array.isArray(post.blocks) && post.blocks.length > 0) {

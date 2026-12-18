@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { uploadEditorImageToSupabaseStorage } from '../services/uploadService';
 import { sanitizeRichHtml, stripHtmlToPlainText } from '../utils/richTextUtils';
+import { PhotoSectionLayoutType } from '../types';
+import PhotoSectionTemplatePicker from './PhotoSectionTemplatePicker';
 import { appAlert } from '../services/dialogService';
 
 export interface RichTextEditorHandle {
@@ -54,7 +56,7 @@ const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'BLOCKQUOTE']);
 const normalizeLegacyPlainTextToHtml = (raw: string): string => {
   const trimmed = (raw || '').trim();
   if (!trimmed) return '';
-  if (/<\/?(p|div|span|strong|b|em|i|u|s|h[1-4]|ul|ol|li|blockquote|figure|img|br|font)\b/i.test(trimmed)) {
+  if (/<\/?(p|div|section|span|strong|b|em|i|u|s|h[1-4]|ul|ol|li|blockquote|figure|img|br|font)\b/i.test(trimmed)) {
     return sanitizeRichHtml(trimmed);
   }
   const escaped = trimmed
@@ -78,11 +80,13 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
   const editorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const replaceFileInputRef = useRef<HTMLInputElement>(null);
+  const sectionSlotFileInputRef = useRef<HTMLInputElement>(null);
   const savedRangeRef = useRef<Range | null>(null);
   const lastEmittedHtmlRef = useRef<string>('');
   const isComposingRef = useRef<boolean>(false);
   const selectedImgRef = useRef<HTMLImageElement | null>(null);
   const pendingReplaceImgRef = useRef<HTMLImageElement | null>(null);
+  const pendingSectionSlotRef = useRef<HTMLElement | null>(null);
 
   useImperativeHandle(ref, () => ({
     getHtml: () => {
@@ -113,8 +117,147 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
     canNext: false,
   });
   const [isEmpty, setIsEmpty] = useState<boolean>(
-    () => !stripHtmlToPlainText(value) && !/<img\b/i.test(value || '')
+    () =>
+      !stripHtmlToPlainText(value) &&
+      !/<(img|section)\b/i.test(value || '') &&
+      !/data-mango-section=/i.test(value || '')
   );
+
+  const hydrateBrochureSections = useCallback((rootEl: HTMLElement) => {
+    const sections = Array.from(rootEl.querySelectorAll('[data-mango-section]')) as HTMLElement[];
+    sections.forEach((sec) => {
+      const layout = (sec.getAttribute('data-mango-section') || 'two-col') as PhotoSectionLayoutType;
+      sec.setAttribute('contenteditable', 'false');
+      sec.className =
+        'my-4 rounded-2xl border border-[#0A7E54]/25 bg-[#F8FBF9] p-3.5 sm:p-4 space-y-3 select-none';
+
+      // Remove existing editor-only chrome before re-hydrating cleanly
+      sec.querySelectorAll('[data-mango-editor-only="true"]').forEach((n) => n.remove());
+
+      const layoutLabel =
+        layout === 'two-col'
+          ? '템플릿 A · 2단 나란히 포토 섹션'
+          : layout === 'bento-3'
+            ? '템플릿 B · 3장 매거진 와이드 그리드'
+            : '템플릿 C · 3열 포인트 카드 섹션';
+
+      const headerBar = document.createElement('div');
+      headerBar.setAttribute('data-mango-editor-only', 'true');
+      headerBar.setAttribute('contenteditable', 'false');
+      headerBar.className =
+        'flex items-center justify-between gap-2 pb-2 border-b border-emerald-900/10';
+      headerBar.innerHTML = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#ECFDF5] text-[#0A7E54] text-[11px] font-extrabold">📐 ${layoutLabel}</span><button type="button" data-mango-action="delete-section" class="px-2.5 py-1 rounded-lg bg-white hover:bg-red-50 text-gray-500 hover:text-red-600 border border-gray-200 hover:border-red-200 text-[11px] font-bold transition cursor-pointer">틀 삭제</button>`;
+      sec.insertBefore(headerBar, sec.firstChild);
+
+      const categoryEl = sec.querySelector('[data-mango-part="category"]') as HTMLElement | null;
+      if (categoryEl) {
+        categoryEl.setAttribute('contenteditable', 'true');
+        categoryEl.setAttribute('data-placeholder', '상단 라벨 (예: 골프장 소개 / 숙소·레스토랑)');
+        categoryEl.className =
+          'inline-block min-w-[160px] max-w-full px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-xs font-extrabold text-[#0A7E54] outline-none focus:border-[#0A7E54] empty:before:content-[attr(data-placeholder)] empty:before:text-gray-400 empty:before:font-medium cursor-text select-text';
+      }
+
+      const titleEl = sec.querySelector('[data-mango-part="title"]') as HTMLElement | null;
+      if (titleEl) {
+        titleEl.setAttribute('contenteditable', 'true');
+        titleEl.setAttribute('data-placeholder', '굵은 섹션 제목을 입력하세요');
+        titleEl.className =
+          'w-full px-3 py-2 rounded-xl bg-white border border-gray-200 focus:border-[#0A7E54] text-sm sm:text-base font-extrabold text-gray-900 outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-gray-400 empty:before:font-semibold cursor-text select-text';
+      }
+
+      const descEl = sec.querySelector('[data-mango-part="desc"]') as HTMLElement | null;
+      if (descEl) {
+        descEl.setAttribute('contenteditable', 'true');
+        descEl.setAttribute('data-placeholder', '사진 아래에 표시될 상세 설명을 입력하세요...');
+        descEl.className =
+          'w-full min-h-[70px] px-3 py-2.5 rounded-xl bg-white border border-gray-200 focus:border-[#0A7E54] text-xs sm:text-sm text-gray-800 leading-relaxed outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-gray-400 cursor-text select-text';
+      }
+
+      const gridEl = sec.querySelector('[data-mango-part="grid"]') as HTMLElement | null;
+      if (gridEl) {
+        if (layout === 'two-col') {
+          gridEl.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3';
+        } else if (layout === 'bento-3') {
+          gridEl.className = 'grid grid-cols-2 gap-2.5 sm:gap-3';
+        } else {
+          gridEl.className = 'grid grid-cols-1 sm:grid-cols-3 gap-3';
+        }
+      }
+
+      const cards = Array.from(sec.querySelectorAll('[data-mango-part="card"]')) as HTMLElement[];
+      cards.forEach((card) => {
+        card.className =
+          'bg-white rounded-2xl border border-black/[0.07] p-2.5 flex flex-col gap-2 shadow-2xs';
+        if (layout === 'three-card' && !card.querySelector('[data-mango-part="card-desc"]')) {
+          const cardDesc = document.createElement('div');
+          cardDesc.setAttribute('data-mango-part', 'card-desc');
+          card.appendChild(cardDesc);
+        }
+      });
+
+      const nums = Array.from(sec.querySelectorAll('[data-mango-part="num"]')) as HTMLElement[];
+      nums.forEach((numEl) => {
+        numEl.setAttribute('contenteditable', 'false');
+        numEl.className =
+          'inline-block w-fit px-2 py-0.5 rounded-full bg-[#ECFDF5] border border-[#0A7E54]/20 text-[11px] font-extrabold text-[#0A7E54] tracking-wider tabular-nums';
+      });
+
+      const subtitles = Array.from(
+        sec.querySelectorAll('[data-mango-part="subtitle"]')
+      ) as HTMLElement[];
+      subtitles.forEach((subEl) => {
+        subEl.setAttribute('contenteditable', 'true');
+        subEl.setAttribute('data-placeholder', '포인트 소제목 입력');
+        subEl.className =
+          'w-full px-2 py-1.5 rounded-lg bg-gray-50 focus:bg-white border border-gray-200 focus:border-[#0A7E54] text-xs font-bold text-gray-900 outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-gray-400 empty:before:font-medium cursor-text select-text';
+      });
+
+      const cardDescs = Array.from(
+        sec.querySelectorAll('[data-mango-part="card-desc"]')
+      ) as HTMLElement[];
+      cardDescs.forEach((cdEl) => {
+        cdEl.setAttribute('contenteditable', 'true');
+        cdEl.setAttribute('data-placeholder', '간단 설명을 입력하세요...');
+        cdEl.className =
+          'w-full min-h-[44px] px-2 py-1.5 rounded-lg bg-gray-50 focus:bg-white border border-gray-200 focus:border-[#0A7E54] text-[11px] text-gray-700 leading-relaxed outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-gray-400 cursor-text select-text';
+      });
+
+      const slots = Array.from(sec.querySelectorAll('[data-mango-part="slot"]')) as HTMLElement[];
+      slots.forEach((slotEl, sIdx) => {
+        slotEl.setAttribute('contenteditable', 'false');
+        const isWideBento = layout === 'bento-3' && sIdx === 0;
+        const aspectCls = isWideBento
+          ? 'col-span-2 aspect-[16/9] sm:aspect-[2/1]'
+          : 'aspect-[4/3]';
+        const img = slotEl.querySelector('img');
+        if (img && (img.getAttribute('src') || '').trim()) {
+          slotEl.className = `relative group rounded-2xl overflow-hidden border border-black/[0.08] bg-gray-100 cursor-pointer ${aspectCls}`;
+          img.className = 'w-full h-full object-cover m-0 rounded-none block pointer-events-none';
+          img.removeAttribute('style');
+          const clearBtn = document.createElement('button');
+          clearBtn.type = 'button';
+          clearBtn.setAttribute('data-mango-editor-only', 'true');
+          clearBtn.setAttribute('data-mango-action', 'clear-slot');
+          clearBtn.setAttribute('aria-label', '슬롯 사진 비우기');
+          clearBtn.className =
+            'absolute top-2 right-2 w-6 h-6 rounded-lg bg-black/70 hover:bg-red-600 text-white text-xs font-bold flex items-center justify-center shadow-xs transition cursor-pointer z-10';
+          clearBtn.textContent = '✕';
+          slotEl.appendChild(clearBtn);
+        } else {
+          slotEl.className = `relative group rounded-2xl overflow-hidden border-2 border-dashed border-gray-300 hover:border-[#0A7E54] bg-white hover:bg-[#ECFDF5]/40 cursor-pointer flex items-center justify-center ${aspectCls}`;
+          const hint = document.createElement('div');
+          hint.setAttribute('data-mango-editor-only', 'true');
+          hint.setAttribute('contenteditable', 'false');
+          hint.className =
+            'pointer-events-none flex flex-col items-center justify-center gap-1 px-2 text-center';
+          hint.innerHTML = `<span class="w-8 h-8 rounded-full bg-emerald-50 text-[#0A7E54] flex items-center justify-center text-sm">📷</span><span class="text-[11px] font-bold text-gray-600">${
+            isWideBento ? '클릭하여 상단 와이드 사진 추가' : '클릭하여 사진 추가'
+          }</span>`;
+          slotEl.appendChild(hint);
+        }
+      });
+    });
+  }, []);
 
   const clearSelectedImage = useCallback(() => {
     selectedImgRef.current = null;
@@ -208,22 +351,26 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
     // Never overwrite live contentEditable DOM when the prop echoes our own emitted HTML
     if (incomingRaw === lastEmittedHtmlRef.current) {
       const plain = stripHtmlToPlainText(incomingRaw);
-      const hasImg = /<img\b/i.test(incomingRaw);
-      setIsEmpty(!plain && !hasImg);
+      const hasMediaOrSection =
+        /<(img|section)\b/i.test(incomingRaw) || /data-mango-section=/i.test(incomingRaw);
+      setIsEmpty(!plain && !hasMediaOrSection);
       return;
     }
 
     const normalizedIncoming = normalizeLegacyPlainTextToHtml(incomingRaw);
     if (normalizedIncoming !== lastEmittedHtmlRef.current && el.innerHTML !== normalizedIncoming) {
       el.innerHTML = normalizedIncoming;
+      hydrateBrochureSections(el);
       lastEmittedHtmlRef.current = normalizedIncoming;
       savedRangeRef.current = null;
       clearSelectedImage();
     }
     const plain = stripHtmlToPlainText(normalizedIncoming);
-    const hasImg = /<img\b/i.test(normalizedIncoming);
-    setIsEmpty(!plain && !hasImg);
-  }, [value, clearSelectedImage]);
+    const hasMediaOrSection =
+      /<(img|section)\b/i.test(normalizedIncoming) ||
+      /data-mango-section=/i.test(normalizedIncoming);
+    setIsEmpty(!plain && !hasMediaOrSection);
+  }, [value, clearSelectedImage, hydrateBrochureSections]);
 
   useEffect(() => {
     const handleDocumentMouseDown = (e: MouseEvent) => {
@@ -309,8 +456,9 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
     if (!el) return;
     const cleanHtml = sanitizeRichHtml(el.innerHTML);
     const plain = stripHtmlToPlainText(cleanHtml);
-    const hasImg = /<img\b/i.test(cleanHtml);
-    setIsEmpty(!plain && !hasImg);
+    const hasMediaOrSection =
+      /<(img|section)\b/i.test(cleanHtml) || /data-mango-section=/i.test(cleanHtml);
+    setIsEmpty(!plain && !hasMediaOrSection);
 
     if (forceEmit || cleanHtml !== lastEmittedHtmlRef.current) {
       lastEmittedHtmlRef.current = cleanHtml;
@@ -653,6 +801,113 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
     });
   };
 
+  const insertBrochureSectionAtCursor = (layout: PhotoSectionLayoutType) => {
+    const el = editorRef.current;
+    if (!el) return;
+    clearSelectedImage();
+    const range = restoreSelection();
+    if (!range) return;
+
+    if (!range.collapsed) {
+      range.deleteContents();
+    }
+
+    const sec = document.createElement('section');
+    sec.setAttribute('data-mango-section', layout);
+
+    if (layout === 'two-col' || layout === 'bento-3') {
+      const cat = document.createElement('div');
+      cat.setAttribute('data-mango-part', 'category');
+      cat.textContent = layout === 'two-col' ? '골프장 소개' : '숙소 · 레스토랑';
+      sec.appendChild(cat);
+
+      const title = document.createElement('div');
+      title.setAttribute('data-mango-part', 'title');
+      sec.appendChild(title);
+
+      const grid = document.createElement('div');
+      grid.setAttribute('data-mango-part', 'grid');
+      const slotCount = layout === 'two-col' ? 2 : 3;
+      for (let i = 0; i < slotCount; i++) {
+        const slot = document.createElement('div');
+        slot.setAttribute('data-mango-part', 'slot');
+        slot.setAttribute('data-mango-slot-idx', String(i));
+        grid.appendChild(slot);
+      }
+      sec.appendChild(grid);
+
+      const desc = document.createElement('div');
+      desc.setAttribute('data-mango-part', 'desc');
+      sec.appendChild(desc);
+    } else {
+      const grid = document.createElement('div');
+      grid.setAttribute('data-mango-part', 'grid');
+      for (let i = 0; i < 3; i++) {
+        const card = document.createElement('div');
+        card.setAttribute('data-mango-part', 'card');
+
+        const slot = document.createElement('div');
+        slot.setAttribute('data-mango-part', 'slot');
+        slot.setAttribute('data-mango-slot-idx', String(i));
+        slot.setAttribute('data-mango-num', `0${i + 1}`);
+        card.appendChild(slot);
+
+        const num = document.createElement('div');
+        num.setAttribute('data-mango-part', 'num');
+        num.textContent = `0${i + 1}`;
+        card.appendChild(num);
+
+        const sub = document.createElement('div');
+        sub.setAttribute('data-mango-part', 'subtitle');
+        card.appendChild(sub);
+
+        const cardDesc = document.createElement('div');
+        cardDesc.setAttribute('data-mango-part', 'card-desc');
+        card.appendChild(cardDesc);
+
+        grid.appendChild(card);
+      }
+      sec.appendChild(grid);
+    }
+
+    // Insert cleanly at top-level cursor block
+    let topBlock: HTMLElement | null = null;
+    let cursorNode: Node | null = range.startContainer;
+    while (cursorNode && cursorNode !== el) {
+      if (
+        cursorNode.parentNode === el &&
+        cursorNode.nodeType === Node.ELEMENT_NODE &&
+        BLOCK_TAGS.has((cursorNode as HTMLElement).tagName)
+      ) {
+        topBlock = cursorNode as HTMLElement;
+        break;
+      }
+      cursorNode = cursorNode.parentNode;
+    }
+
+    const trailingParagraph = document.createElement('p');
+    trailingParagraph.innerHTML = '<br>';
+
+    if (topBlock && topBlock.parentNode === el) {
+      el.insertBefore(trailingParagraph, topBlock.nextSibling);
+      el.insertBefore(sec, trailingParagraph);
+    } else {
+      el.appendChild(sec);
+      el.appendChild(trailingParagraph);
+    }
+
+    hydrateBrochureSections(el);
+    emitChange(true);
+
+    requestAnimationFrame(() => {
+      try {
+        sec.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      } catch {
+        // ignore scroll errors
+      }
+    });
+  };
+
   const uploadAndInsertFiles = async (files: FileList | File[]) => {
     const imageFiles = Array.from(files).filter((f) => f.type.startsWith('image/'));
     if (imageFiles.length === 0) return;
@@ -733,9 +988,9 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
   };
 
   return (
-    <div className="border border-gray-200 rounded-2xl bg-white overflow-hidden shadow-xs focus-within:border-[#0A7E54] focus-within:ring-2 focus-within:ring-[#0A7E54]/15 transition-all">
+    <div className="border border-gray-200 rounded-2xl bg-white shadow-xs focus-within:border-[#0A7E54] focus-within:ring-2 focus-within:ring-[#0A7E54]/15 transition-all">
       {/* Toolbar */}
-      <div className="bg-[#F8FAF9] border-b border-gray-200 px-2.5 py-2 flex flex-wrap items-center gap-1.5">
+      <div className="bg-[#F8FAF9] border-b border-gray-200 rounded-t-2xl px-2.5 py-2 flex flex-wrap items-center gap-1.5">
         {/* Core Requested Toolbar Actions: [제목 크게], [글자 굵게], [본문 중간에 사진 삽입] */}
         <button
           type="button"
@@ -900,6 +1155,15 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
           <Minus className="w-4 h-4" />
         </button>
 
+        {/* Photo Section Brochure Template Picker */}
+        <PhotoSectionTemplatePicker
+          preserveFocus
+          disabled={isUploadingImage}
+          onBeforeOpen={saveSelection}
+          onSelectLayout={insertBrochureSectionAtCursor}
+          buttonClassName="ml-auto inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-white hover:bg-[#ECFDF5] text-[#0A7E54] border border-[#0A7E54]/35 font-bold text-xs transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
+        />
+
         {/* Image Upload & Insert CTA */}
         <button
           type="button"
@@ -910,7 +1174,7 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
           }}
           onTouchStart={() => saveSelection()}
           onClick={() => fileInputRef.current?.click()}
-          className="ml-auto inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#0A7E54] hover:bg-[#086945] text-white font-bold text-xs shadow-xs transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#0A7E54] hover:bg-[#086945] text-white font-bold text-xs shadow-xs transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
         >
           <ImagePlus className="w-3.5 h-3.5 shrink-0" />
           <span>{isUploadingImage ? `업로드 ${uploadProgress}%` : '본문 중간에 사진 삽입'}</span>
@@ -921,6 +1185,51 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
           accept="image/*"
           multiple
           onChange={handleFileInputChange}
+          className="hidden"
+        />
+        <input
+          ref={sectionSlotFileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            const slotEl = pendingSectionSlotRef.current;
+            pendingSectionSlotRef.current = null;
+            const el = editorRef.current;
+            if (!file || !slotEl || !el?.contains(slotEl)) return;
+            if (!file.type.startsWith('image/')) return;
+            if (file.size > 20 * 1024 * 1024) {
+              await appAlert(`'${file.name}' 파일 용량이 20MB를 초과합니다.`);
+              return;
+            }
+            setIsUploadingImage(true);
+            setUploadProgress(0);
+            setUploadNotice(null);
+            try {
+              const res = await uploadEditorImageToSupabaseStorage(
+                file,
+                (p) => setUploadProgress(p),
+                uploadFolder
+              );
+              slotEl.querySelectorAll('img').forEach((n) => n.remove());
+              const img = document.createElement('img');
+              img.src = res.url;
+              img.alt = file.name.replace(/\.[^.]+$/, '') || '포토 섹션 사진';
+              slotEl.appendChild(img);
+              hydrateBrochureSections(el);
+              emitChange(true);
+              setUploadNotice('포토 섹션 사진 삽입 완료');
+              setTimeout(() => setUploadNotice(null), 2500);
+            } catch (err: any) {
+              await appAlert(
+                `이미지 업로드 중 오류가 발생했습니다: ${err?.message || '잠시 후 다시 시도해 주세요.'}`
+              );
+            } finally {
+              setIsUploadingImage(false);
+              setUploadProgress(0);
+            }
+          }}
           className="hidden"
         />
         <input
@@ -1004,6 +1313,46 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
           onClick={(e) => {
             const el = editorRef.current;
             const target = e.target as HTMLElement | null;
+
+            const deleteSecBtn = target?.closest('[data-mango-action="delete-section"]');
+            if (deleteSecBtn && el) {
+              e.preventDefault();
+              e.stopPropagation();
+              const sec = deleteSecBtn.closest('[data-mango-section]');
+              sec?.remove();
+              clearSelectedImage();
+              emitChange(true);
+              return;
+            }
+
+            const clearSlotBtn = target?.closest('[data-mango-action="clear-slot"]');
+            if (clearSlotBtn && el) {
+              e.preventDefault();
+              e.stopPropagation();
+              const slotEl = clearSlotBtn.closest('[data-mango-part="slot"]') as HTMLElement | null;
+              if (slotEl) {
+                slotEl.querySelectorAll('img').forEach((n) => n.remove());
+                hydrateBrochureSections(el);
+                emitChange(true);
+              }
+              return;
+            }
+
+            const slotEl = target?.closest('[data-mango-part="slot"]') as HTMLElement | null;
+            if (slotEl && el?.contains(slotEl)) {
+              e.preventDefault();
+              e.stopPropagation();
+              clearSelectedImage();
+              pendingSectionSlotRef.current = slotEl;
+              sectionSlotFileInputRef.current?.click();
+              return;
+            }
+
+            if (target?.closest('[data-mango-section]')) {
+              clearSelectedImage();
+              return;
+            }
+
             if (target && target.tagName === 'IMG' && el?.contains(target)) {
               const imgEl = target as HTMLImageElement;
               selectedImgRef.current = imgEl;
@@ -1014,7 +1363,7 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
             clearSelectedImage();
             if (el && target === el) {
               const lastChild = el.lastElementChild;
-              if (lastChild && lastChild.tagName === 'FIGURE') {
+              if (lastChild && (lastChild.tagName === 'FIGURE' || lastChild.hasAttribute('data-mango-section'))) {
                 const lastRect = lastChild.getBoundingClientRect();
                 if (e.clientY > lastRect.bottom) {
                   const p = document.createElement('p');
@@ -1034,6 +1383,30 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
               }
             }
           }}
+          onKeyDown={(e) => {
+            const sel = window.getSelection();
+            const anchorEl =
+              sel && sel.rangeCount > 0
+                ? sel.anchorNode instanceof HTMLElement
+                  ? sel.anchorNode
+                  : sel.anchorNode?.parentElement
+                : null;
+            const partEl = anchorEl?.closest('[data-mango-part]') as HTMLElement | null;
+            if (partEl) {
+              const partName = partEl.getAttribute('data-mango-part');
+              if (
+                e.key === 'Enter' &&
+                (partName === 'category' || partName === 'title' || partName === 'subtitle')
+              ) {
+                e.preventDefault();
+                return;
+              }
+              if (e.key === 'Backspace' && !(partEl.textContent || '').trim()) {
+                e.preventDefault();
+                return;
+              }
+            }
+          }}
           onScroll={updateSelectedImageOverlay}
           onCompositionStart={() => {
             isComposingRef.current = true;
@@ -1047,7 +1420,8 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(({
             const el = editorRef.current;
             if (el) {
               const hasContent =
-                Boolean((el.textContent || '').trim()) || Boolean(el.querySelector('img'));
+                Boolean((el.textContent || '').trim()) ||
+                Boolean(el.querySelector('img, [data-mango-section]'));
               setIsEmpty(!hasContent);
             }
             if (isComposingRef.current) return;

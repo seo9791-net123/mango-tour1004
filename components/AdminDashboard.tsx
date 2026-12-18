@@ -6276,14 +6276,14 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                                 <div className="pt-2 border-t border-gray-100 space-y-2">
                                     <div className="flex flex-wrap justify-between items-center gap-1.5">
                                         <label className="text-[11px] font-extrabold text-[#0A7E54]">
-                                          상세 보기 본문 에디터 (제목 크게 · 글자 굵게 · 본문 중간 사진 삽입)
+                                          상세 보기 본문 에디터 (제목 크게 · 글자 굵게 · 포토 섹션 틀 추가 · 본문 중간 사진 삽입)
                                         </label>
                                     </div>
                                     <RichTextEditor
                                       key={`section-rich-${selectedPageId}-${idx}`}
                                       value={section.detailContent !== undefined ? section.detailContent : (section.content || '')}
                                       onChange={(html) => handleSectionChange(idx, 'detailContent', html)}
-                                      placeholder="[제목 크게], [글자 굵게], [본문 중간에 사진 삽입] 버튼으로 글과 사진을 자유롭게 배치하세요. (고객 상세보기 화면에 그대로 출력됩니다)"
+                                      placeholder="[제목 크게], [글자 굵게], [📐 포토 섹션 틀 추가], [본문 중간에 사진 삽입] 버튼으로 글과 다중 포토 섹션을 자유롭게 배치하세요. (고객 상세보기 화면에 그대로 출력됩니다)"
                                       minHeightClass="min-h-[220px]"
                                     />
                                     

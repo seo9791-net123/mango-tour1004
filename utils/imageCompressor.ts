@@ -1,6 +1,6 @@
 import { uploadPrecompressedImage } from '../services/uploadService';
 
-export const MAX_BLOG_IMAGES = 10;
+export const MAX_BLOG_IMAGES = 20;
 const MAX_BLOG_DIMENSION = 1600;
 const BLOG_IMAGE_QUALITY = 0.82;
 
@@ -119,3 +119,22 @@ export const compressAndUploadBlogImages = async (
 
   return { uploadedUrls, rejectedCount, failedCount };
 };
+
+export const compressAndUploadSingleBlogImage = async (
+  file: File,
+  folderPrefix: string = 'community_images'
+): Promise<string> => {
+  if (!file || !file.type || !file.type.startsWith('image/')) {
+    throw new Error('이미지 파일만 업로드할 수 있습니다.');
+  }
+  const { blob, dataUrl } = await compressBlogImageToWebP(file);
+  const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+  const baseName = file.name.replace(/\.[^/.]+$/, '') || 'review_photo';
+  const namedFile = new File([blob], `${baseName}.${ext}`, { type: blob.type });
+  const url = await uploadPrecompressedImage(namedFile, dataUrl, folderPrefix);
+  if (!url) {
+    throw new Error('이미지 업로드에 실패했습니다.');
+  }
+  return url;
+};
+

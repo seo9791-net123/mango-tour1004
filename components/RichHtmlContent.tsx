@@ -1,11 +1,74 @@
 import React from 'react';
+import { PhotoSectionLayoutType, PhotoSectionSlot, PostContentBlock } from '../types';
 import { getFreshImageUrl } from '../utils/imageUtils';
 import { hasHtmlTags, isSafeLinkUrl, isSafeMediaUrl, parseSafeStyleObject } from '../utils/richTextUtils';
+import PhotoSectionBlockView from './PhotoSectionBlockView';
 
 interface Props {
   content?: string;
   className?: string;
 }
+
+const parseMangoSectionBlock = (el: HTMLElement, key: string | number): PostContentBlock | null => {
+  const rawLayout = el.getAttribute('data-mango-section');
+  if (rawLayout !== 'two-col' && rawLayout !== 'bento-3' && rawLayout !== 'three-card') {
+    return null;
+  }
+  const layout: PhotoSectionLayoutType = rawLayout;
+  const categoryLabel =
+    (el.querySelector('[data-mango-part="category"]')?.textContent || '').trim();
+  const sectionTitle =
+    (el.querySelector('[data-mango-part="title"]')?.textContent || '').trim();
+  const descEl = el.querySelector('[data-mango-part="desc"]');
+  const description = descEl
+    ? (descEl.innerHTML || '')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/(p|div)>/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&nbsp;/gi, ' ')
+        .trim()
+    : '';
+
+  const slotEls = Array.from(el.querySelectorAll('[data-mango-part="slot"]'));
+  const slots: PhotoSectionSlot[] = slotEls.map((slotEl, idx) => {
+    const imgEl = slotEl.querySelector('img');
+    const rawSrc = imgEl?.getAttribute('src') || '';
+    const url = isSafeMediaUrl(rawSrc) ? rawSrc : '';
+    const cardEl = slotEl.closest('[data-mango-part="card"]');
+    const numLabel =
+      slotEl.getAttribute('data-mango-num') ||
+      (cardEl?.querySelector('[data-mango-part="num"]')?.textContent || '').trim() ||
+      `0${idx + 1}`;
+    const subtitle =
+      (cardEl?.querySelector('[data-mango-part="subtitle"]')?.textContent || '').trim();
+    const cardDescEl = cardEl?.querySelector('[data-mango-part="card-desc"]');
+    const cardDesc = cardDescEl
+      ? (cardDescEl.innerHTML || '')
+          .replace(/<br\s*\/?>/gi, '\n')
+          .replace(/<\/(p|div)>/gi, '\n')
+          .replace(/<[^>]+>/g, '')
+          .replace(/&nbsp;/gi, ' ')
+          .trim()
+      : '';
+    return {
+      id: `rich-slot-${key}-${idx}`,
+      url,
+      numberLabel: numLabel,
+      subtitle,
+      description: cardDesc,
+    };
+  });
+
+  return {
+    id: `rich-section-${key}`,
+    type: 'photoSection',
+    layout,
+    categoryLabel,
+    sectionTitle,
+    description,
+    slots,
+  };
+};
 
 const renderDomNode = (node: ChildNode, key: string | number): React.ReactNode => {
   if (node.nodeType === Node.TEXT_NODE) {
@@ -21,6 +84,18 @@ const renderDomNode = (node: ChildNode, key: string | number): React.ReactNode =
 
   if (['script', 'style', 'iframe', 'object', 'embed', 'svg'].includes(tag)) {
     return null;
+  }
+
+  if (el.getAttribute('data-mango-editor-only') === 'true') {
+    return null;
+  }
+
+  const mangoSectionLayout = el.getAttribute('data-mango-section');
+  if (mangoSectionLayout) {
+    const parsedBlock = parseMangoSectionBlock(el, key);
+    if (parsedBlock) {
+      return <PhotoSectionBlockView key={key} block={parsedBlock} />;
+    }
   }
 
   const childNodes = Array.from(el.childNodes);

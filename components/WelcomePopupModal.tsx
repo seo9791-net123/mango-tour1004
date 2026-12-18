@@ -239,7 +239,6 @@ const WelcomePopupModal: React.FC<ModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="베트남 남부 단독·단체 맞춤 투어 안내"
-      onClick={onClose}
     >
       <div
         className="w-[92%] max-w-[440px] max-h-[88dvh] overflow-y-auto rounded-[20px] animate-scale-in"

@@ -26,7 +26,9 @@ const MagazineCard: React.FC<{
   onClick: () => void;
 }> = ({ section, badgeLabel, fallbackImage, onClick }) => {
   const [imgBroken, setImgBroken] = useState(false);
-  const htmlImg = extractFirstImgSrc(section.content || section.detailContent || '');
+  const htmlImg =
+    extractFirstImgSrc(section.detailContent || '') ||
+    extractFirstImgSrc(section.content || '');
   const coverImg = htmlImg || section.detailImages?.[0] || fallbackImage;
   const imageUrl = getFreshImageUrl(coverImg);
   const previewText = stripHtmlToPlainText(section.content || section.detailContent || '');

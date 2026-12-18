@@ -1,7 +1,13 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Eye, Lock, Pencil, Trash2, Image as ImageIcon, Camera } from 'lucide-react';
-import { CommunityPost, User, Comment, PostContentBlock } from '../types';
+import {
+  CommunityPost,
+  User,
+  Comment,
+  PostContentBlock,
+  PhotoSectionLayoutType,
+} from '../types';
 import { uploadFile } from '../services/uploadService';
 import {
   supabaseService,
@@ -13,6 +19,11 @@ import {
   MAX_BLOG_IMAGES,
 } from '../utils/imageCompressor';
 import BackButton from './BackButton';
+import PhotoSectionBlockEditor, {
+  createDefaultPhotoSectionBlock,
+} from './PhotoSectionBlockEditor';
+import PhotoSectionBlockView from './PhotoSectionBlockView';
+import PhotoSectionTemplatePicker from './PhotoSectionTemplatePicker';
 import { getFreshImageUrl, withImageVersion } from '../utils/imageUtils';
 import {
   getBrokenImageRescueUrl,
@@ -57,7 +68,14 @@ const postToEditableBlocks = (post?: CommunityPost | null): PostContentBlock[] =
   if (Array.isArray(post.contentBlocks) && post.contentBlocks.length > 0) {
     const cloned = post.contentBlocks
       .filter((b): b is PostContentBlock => Boolean(b && typeof b === 'object'))
-      .map((b) => ({ ...b }));
+      .map((b) =>
+        b.type === 'photoSection'
+          ? {
+              ...b,
+              slots: Array.isArray(b.slots) ? b.slots.map((s) => ({ ...s })) : [],
+            }
+          : { ...b }
+      );
     if (cloned.length === 0) return createInitialTextBlocks('');
     if (cloned[cloned.length - 1]?.type !== 'text') {
       cloned.push({ id: createBlockId('text'), type: 'text', text: '' });
@@ -108,12 +126,12 @@ const mergeAdjacentTextBlocks = (blocks: PostContentBlock[]): PostContentBlock[]
   return result;
 };
 
-const insertImagesIntoBlocks = (
+const insertBlocksAtCursor = (
   blocks: PostContentBlock[],
-  imageUrls: string[],
+  insertedBlocks: PostContentBlock[],
   cursor: { blockId: string; start: number; end: number } | null
 ): { nextBlocks: PostContentBlock[]; focusBlockId: string } => {
-  if (imageUrls.length === 0) {
+  if (insertedBlocks.length === 0) {
     const fallbackText =
       [...blocks].reverse().find((b) => b.type === 'text')?.id || '';
     return { nextBlocks: blocks, focusBlockId: fallbackText };
@@ -131,18 +149,12 @@ const insertImagesIntoBlocks = (
     }
   }
 
-  const imageBlocks: PostContentBlock[] = imageUrls.map((url) => ({
-    id: createBlockId('image'),
-    type: 'image',
-    url,
-  }));
-
   if (targetIdx < 0) {
     const trailingId = createBlockId('text');
     return {
       nextBlocks: [
         ...blocks,
-        ...imageBlocks,
+        ...insertedBlocks,
         { id: trailingId, type: 'text', text: '' },
       ],
       focusBlockId: trailingId,
@@ -172,7 +184,7 @@ const insertImagesIntoBlocks = (
       text: beforeText,
     });
   }
-  replacement.push(...imageBlocks);
+  replacement.push(...insertedBlocks);
   replacement.push({
     id: afterBlockId,
     type: 'text',
@@ -188,21 +200,97 @@ const insertImagesIntoBlocks = (
   return { nextBlocks, focusBlockId: afterBlockId };
 };
 
+const insertImagesIntoBlocks = (
+  blocks: PostContentBlock[],
+  imageUrls: string[],
+  cursor: { blockId: string; start: number; end: number } | null
+): { nextBlocks: PostContentBlock[]; focusBlockId: string } => {
+  const imageBlocks: PostContentBlock[] = imageUrls.map((url) => ({
+    id: createBlockId('image'),
+    type: 'image',
+    url,
+  }));
+  return insertBlocksAtCursor(blocks, imageBlocks, cursor);
+};
+
+const countBlockImages = (blocks: PostContentBlock[]): number => {
+  let total = 0;
+  for (const b of blocks) {
+    if (!b) continue;
+    if (b.type === 'image' && typeof b.url === 'string' && b.url.trim()) {
+      total += 1;
+    } else if (b.type === 'photoSection' && Array.isArray(b.slots)) {
+      for (const s of b.slots) {
+        if (typeof s?.url === 'string' && s.url.trim()) total += 1;
+      }
+    }
+  }
+  return total;
+};
+
+const isPhotoSectionPopulated = (b: PostContentBlock): boolean => {
+  if (b.type !== 'photoSection') return false;
+  if (typeof b.sectionTitle === 'string' && b.sectionTitle.trim().length > 0) return true;
+  if (typeof b.description === 'string' && b.description.trim().length > 0) return true;
+  if (Array.isArray(b.slots)) {
+    return b.slots.some(
+      (s) =>
+        (typeof s?.url === 'string' && s.url.trim().length > 0) ||
+        (typeof s?.subtitle === 'string' && s.subtitle.trim().length > 0) ||
+        (typeof s?.description === 'string' && s.description.trim().length > 0)
+    );
+  }
+  return false;
+};
+
 const serializeBlocksToPostFields = (blocks: PostContentBlock[]) => {
   const safeBlocks = Array.isArray(blocks)
     ? blocks.filter((b): b is PostContentBlock => Boolean(b && typeof b === 'object'))
     : [];
   const cleanedBlocks = safeBlocks.filter((b) => {
     if (b.type === 'image') return typeof b.url === 'string' && Boolean(b.url.trim());
+    if (b.type === 'photoSection') return isPhotoSectionPopulated(b);
     return typeof b.text === 'string' && b.text.trim().length > 0;
   });
-  const images = cleanedBlocks
-    .filter((b) => b.type === 'image' && typeof b.url === 'string' && b.url.trim())
-    .map((b) => b.url!);
-  const content = cleanedBlocks
-    .filter((b) => b.type === 'text' && typeof b.text === 'string' && b.text.trim())
-    .map((b) => b.text!.trim())
-    .join('\n\n');
+
+  const images: string[] = [];
+  for (const b of cleanedBlocks) {
+    if (b.type === 'image' && typeof b.url === 'string' && b.url.trim()) {
+      images.push(b.url.trim());
+    } else if (b.type === 'photoSection' && Array.isArray(b.slots)) {
+      for (const s of b.slots) {
+        if (typeof s?.url === 'string' && s.url.trim()) {
+          images.push(s.url.trim());
+        }
+      }
+    }
+  }
+
+  const textParts: string[] = [];
+  for (const b of cleanedBlocks) {
+    if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
+      textParts.push(b.text.trim());
+    } else if (b.type === 'photoSection') {
+      if (typeof b.sectionTitle === 'string' && b.sectionTitle.trim()) {
+        textParts.push(b.sectionTitle.trim());
+      }
+      if (typeof b.description === 'string' && b.description.trim()) {
+        textParts.push(b.description.trim());
+      }
+      if (Array.isArray(b.slots)) {
+        for (const s of b.slots) {
+          if (typeof s?.subtitle === 'string' && s.subtitle.trim()) {
+            textParts.push(s.subtitle.trim());
+          }
+          if (typeof s?.description === 'string' && s.description.trim()) {
+            textParts.push(s.description.trim());
+          }
+        }
+      }
+    }
+  }
+
+  const content = textParts.join('\n\n');
   const coverImage = images[0] || '';
   return {
     cleanedBlocks,
@@ -343,12 +431,12 @@ const CommunityBoard: React.FC<Props> = ({
   }, [activePosts, selectedFilter]);
 
   const newPostImageCount = useMemo(
-    () => newPostBlocks.filter((b) => b?.type === 'image' && b?.url).length,
+    () => countBlockImages(newPostBlocks),
     [newPostBlocks]
   );
 
   const editImageCount = useMemo(
-    () => editBlocks.filter((b) => b?.type === 'image' && b?.url).length,
+    () => countBlockImages(editBlocks),
     [editBlocks]
   );
 
@@ -555,6 +643,28 @@ const CommunityBoard: React.FC<Props> = ({
     setEditBlocks((prev) =>
       mergeAdjacentTextBlocks(prev.filter((b) => b.id !== blockId))
     );
+  };
+
+  const handleInsertNewPhotoSection = (layout: PhotoSectionLayoutType) => {
+    const sectionBlock = createDefaultPhotoSectionBlock(layout);
+    const { nextBlocks, focusBlockId } = insertBlocksAtCursor(
+      newPostBlocks,
+      [sectionBlock],
+      newCursorRef.current
+    );
+    setNewPostBlocks(nextBlocks);
+    newCursorRef.current = { blockId: focusBlockId, start: 0, end: 0 };
+  };
+
+  const handleInsertEditPhotoSection = (layout: PhotoSectionLayoutType) => {
+    const sectionBlock = createDefaultPhotoSectionBlock(layout);
+    const { nextBlocks, focusBlockId } = insertBlocksAtCursor(
+      editBlocks,
+      [sectionBlock],
+      editCursorRef.current
+    );
+    setEditBlocks(nextBlocks);
+    editCursorRef.current = { blockId: focusBlockId, start: 0, end: 0 };
   };
 
   const resetNewPostForm = () => {
@@ -1151,10 +1261,10 @@ const CommunityBoard: React.FC<Props> = ({
                 />
 
                 {/* Naver-Blog-Style Editor Toolbar & Unified Canvas */}
-                <div className="rounded-2xl border border-gray-300 bg-white overflow-hidden focus-within:border-[#0A7E54] focus-within:ring-2 focus-within:ring-[#0A7E54]/20 transition">
+                <div className="rounded-2xl border border-gray-300 bg-white focus-within:border-[#0A7E54] focus-within:ring-2 focus-within:ring-[#0A7E54]/20 transition">
                   {/* Sticky-like Editor Toolbar */}
-                  <div className="px-3.5 py-2.5 bg-[#F5F7F6] border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                  <div className="px-3.5 py-2.5 bg-[#F5F7F6] border-b border-gray-200 rounded-t-2xl flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
@@ -1168,6 +1278,10 @@ const CommunityBoard: React.FC<Props> = ({
                             : '📷 본문 중간에 사진 추가'}
                         </span>
                       </button>
+                      <PhotoSectionTemplatePicker
+                        onSelectLayout={handleInsertNewPhotoSection}
+                        disabled={isUploading}
+                      />
                       <input
                         type="file"
                         accept="image/*"
@@ -1184,9 +1298,31 @@ const CommunityBoard: React.FC<Props> = ({
                     </span>
                   </div>
 
-                  {/* Unified White Canvas: Ordered [Text + Image] Blocks */}
-                  <div className="p-3.5 sm:p-4 space-y-2.5 bg-white">
+                  {/* Unified White Canvas: Ordered [Text + Image + PhotoSection] Blocks */}
+                  <div className="p-3.5 sm:p-4 space-y-2.5 bg-white rounded-b-2xl">
                     {newPostBlocks.map((block, index) => {
+                      if (block.type === 'photoSection') {
+                        return (
+                          <PhotoSectionBlockEditor
+                            key={block.id}
+                            block={block}
+                            remainingImageSlots={Math.max(
+                              0,
+                              MAX_BLOG_IMAGES - newPostImageCount
+                            )}
+                            onUploadingChange={setIsUploading}
+                            onChange={(updated) =>
+                              setNewPostBlocks((prev) =>
+                                prev.map((item) =>
+                                  item.id === block.id ? updated : item
+                                )
+                              )
+                            }
+                            onDelete={() => handleRemoveNewBlockImage(block.id)}
+                          />
+                        );
+                      }
+
                       if (block.type === 'image' && block.url) {
                         const imgOrder = getImageOrderIndex(newPostBlocks, block.id);
                         return (
@@ -1600,9 +1736,6 @@ const CommunityBoard: React.FC<Props> = ({
           <div
             className="fixed inset-0 bg-black/55 min-[769px]:bg-[#F5F7F6] pt-safe min-[769px]:pt-0 flex items-end min-[769px]:block justify-center z-[10000] p-0 backdrop-blur-sm min-[769px]:backdrop-blur-none min-[769px]:overflow-y-auto animate-fade-in overscroll-contain"
             style={{ WebkitOverflowScrolling: 'touch' }}
-            onClick={() => {
-              if (!isEditing) setViewingPost(null);
-            }}
           >
             {/* Desktop (>= 769px) Sticky Full-Screen Top Navigation Bar */}
             <header
@@ -1783,8 +1916,8 @@ const CommunityBoard: React.FC<Props> = ({
                 {/* Edit Mode: Naver-Blog-Style Block Editor */}
                 {isEditing && editForm ? (
                   <div className="space-y-3">
-                    <div className="rounded-2xl border border-gray-300 bg-white overflow-hidden focus-within:border-[#0A7E54] focus-within:ring-2 focus-within:ring-[#0A7E54]/20">
-                      <div className="px-3.5 py-2.5 bg-[#F5F7F6] border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
+                    <div className="rounded-2xl border border-gray-300 bg-white focus-within:border-[#0A7E54] focus-within:ring-2 focus-within:ring-[#0A7E54]/20">
+                      <div className="px-3.5 py-2.5 bg-[#F5F7F6] border-b border-gray-200 rounded-t-2xl flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
@@ -1799,6 +1932,10 @@ const CommunityBoard: React.FC<Props> = ({
                                 : '📷 본문 중간에 사진 추가'}
                             </span>
                           </button>
+                          <PhotoSectionTemplatePicker
+                            onSelectLayout={handleInsertEditPhotoSection}
+                            disabled={isUploading}
+                          />
                           {isAdmin && (
                             <button
                               type="button"
@@ -1868,6 +2005,28 @@ const CommunityBoard: React.FC<Props> = ({
 
                       <div className="p-3.5 sm:p-4 space-y-2.5 bg-white">
                         {editBlocks.map((block, index) => {
+                          if (block.type === 'photoSection') {
+                            return (
+                              <PhotoSectionBlockEditor
+                                key={block.id}
+                                block={block}
+                                remainingImageSlots={Math.max(
+                                  0,
+                                  MAX_BLOG_IMAGES - editImageCount
+                                )}
+                                onUploadingChange={setIsUploading}
+                                onChange={(updated) =>
+                                  setEditBlocks((prev) =>
+                                    prev.map((item) =>
+                                      item.id === block.id ? updated : item
+                                    )
+                                  )
+                                }
+                                onDelete={() => handleRemoveEditBlockImage(block.id)}
+                              />
+                            );
+                          }
+
                           if (block.type === 'image' && block.url) {
                             const imgOrder = getImageOrderIndex(editBlocks, block.id);
                             return (
@@ -1966,7 +2125,11 @@ const CommunityBoard: React.FC<Props> = ({
                       <div className="space-y-4">
                         {(() => {
                           const hasBlockImage = viewingBlocks.some(
-                            (b) => b.type === 'image' && Boolean(preserveOriginalImageUrl(b.url))
+                            (b) =>
+                              (b.type === 'image' && Boolean(preserveOriginalImageUrl(b.url))) ||
+                              (b.type === 'photoSection' &&
+                                Array.isArray(b.slots) &&
+                                b.slots.some((s) => Boolean(preserveOriginalImageUrl(s?.url))))
                           );
                           const coverCandidates = getPostThumbnailFallbackChain(viewingPost) || [];
                           const topCoverUrl = coverCandidates?.[viewCoverCandidateIdx] || '';
@@ -1985,6 +2148,15 @@ const CommunityBoard: React.FC<Props> = ({
 
                         {viewingBlocks.map((block, bIdx) => {
                           const blockKey = String(block?.id ?? `block-${bIdx}`);
+                          if (block.type === 'photoSection') {
+                            return (
+                              <PhotoSectionBlockView
+                                key={blockKey}
+                                block={block}
+                                postTitle={viewingTitle}
+                              />
+                            );
+                          }
                           if (block.type === 'image') {
                             const rawUrl = preserveOriginalImageUrl(block.url);
                             const activeUrl = rescuedBlockUrls?.[blockKey] || rawUrl;

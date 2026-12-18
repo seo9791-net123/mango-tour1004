@@ -2,6 +2,7 @@ const ALLOWED_TAGS = new Set([
   'p',
   'br',
   'div',
+  'section',
   'span',
   'strong',
   'b',
@@ -133,7 +134,7 @@ const legacyFontSizeToPx = (sizeAttr: string | null): string => {
 
 export const hasHtmlTags = (text?: string): boolean => {
   if (!text) return false;
-  return /<\/?(p|div|span|strong|b|em|i|u|s|h[1-4]|ul|ol|li|blockquote|figure|img|br|font|a)\b[^>]*>/i.test(
+  return /<\/?(p|div|section|span|strong|b|em|i|u|s|h[1-4]|ul|ol|li|blockquote|figure|img|br|font|a)\b[^>]*>/i.test(
     text
   );
 };
@@ -161,6 +162,10 @@ export const sanitizeRichHtml = (rawHtml: string): string => {
     let tag = el.tagName.toLowerCase();
 
     if (BLOCKED_TAGS.has(tag)) {
+      return null;
+    }
+
+    if (el.getAttribute('data-mango-editor-only') === 'true') {
       return null;
     }
 
@@ -201,6 +206,19 @@ export const sanitizeRichHtml = (rawHtml: string): string => {
     if (tag === 'i') tag = 'em';
 
     const cleanEl = document.createElement(tag);
+
+    const SAFE_DATA_ATTRS = [
+      'data-mango-section',
+      'data-mango-part',
+      'data-mango-slot-idx',
+      'data-mango-num',
+    ];
+    for (const attr of SAFE_DATA_ATTRS) {
+      const attrVal = el.getAttribute(attr);
+      if (attrVal && /^[a-z0-9_-]{1,32}$/i.test(attrVal)) {
+        cleanEl.setAttribute(attr, attrVal);
+      }
+    }
 
     const safeStyle = filterStyleString(el.getAttribute('style') || '');
     const alignAttr = el.getAttribute('align');
@@ -254,10 +272,11 @@ export const stripHtmlToPlainText = (raw?: string): string => {
 
   const spacedHtml = raw
     .replace(/<br\s*\/?>/gi, ' ')
-    .replace(/<\/(p|div|li|h[1-6]|blockquote|figure|figcaption|tr|td|th)>/gi, '</$1> ');
+    .replace(/<\/(p|div|section|li|h[1-6]|blockquote|figure|figcaption|tr|td|th)>/gi, '</$1> ');
 
   if (typeof window !== 'undefined' && typeof DOMParser !== 'undefined') {
     const doc = new DOMParser().parseFromString(spacedHtml, 'text/html');
+    doc.querySelectorAll('[data-mango-editor-only="true"]').forEach((node) => node.remove());
     const text = (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
     return text;
   }

@@ -102,11 +102,26 @@ export interface Comment {
   isAdmin?: boolean;
 }
 
+export type PhotoSectionLayoutType = 'two-col' | 'bento-3' | 'three-card';
+
+export interface PhotoSectionSlot {
+  id: string;
+  url?: string;
+  numberLabel?: string;
+  subtitle?: string;
+  description?: string;
+}
+
 export interface PostContentBlock {
   id: string;
-  type: 'text' | 'image';
+  type: 'text' | 'image' | 'photoSection';
   text?: string;
   url?: string;
+  layout?: PhotoSectionLayoutType;
+  categoryLabel?: string;
+  sectionTitle?: string;
+  description?: string;
+  slots?: PhotoSectionSlot[];
 }
 
 export interface LegacyPostBlock {

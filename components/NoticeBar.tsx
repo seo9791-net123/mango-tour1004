@@ -266,7 +266,6 @@ const NoticeBar: React.FC<Props> = ({ notices, onOpenTravelStyleTest: _onOpenTra
           role="dialog"
           aria-modal="true"
           aria-label="나만의 여행 만들기 30초 사용법"
-          onClick={() => setShowDiyGuideModal(false)}
         >
           <div
             className="relative w-full max-w-[980px] h-[min(86dvh,450px)] sm:h-[min(85dvh,760px)] rounded-2xl bg-white shadow-2xl overflow-hidden animate-scale-in"
