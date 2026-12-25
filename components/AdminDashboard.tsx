@@ -28,6 +28,7 @@ import RecommendedDiscountModal, { RecommendedDiscountCard } from './Recommended
 import { WelcomePopupCard } from './WelcomePopupModal';
 import AdminProductEditorModal from './AdminProductEditorModal';
 import AdminVisitorLogsPage from './AdminVisitorLogsPage';
+import AdminAnalyticsTab from './AdminAnalyticsTab';
 import RichTextEditor from './RichTextEditor';
 import { stripHtmlToPlainText } from '../utils/richTextUtils';
 
@@ -111,8 +112,8 @@ const AdminDashboard: React.FC<Props> = ({
   onRequestAdminReauth,
   setCurrentPage
 }) => {
-  const [activeTab, setActiveTab] = useState<'users' | 'hero' | 'products' | 'planner' | 'pages' | 'posts' | 'notices' | 'menu' | 'popup' | 'discountPopup' | 'visitors'>('users');
-  const [lastNonVisitorTab, setLastNonVisitorTab] = useState<'users' | 'hero' | 'products' | 'planner' | 'pages' | 'posts' | 'notices' | 'menu' | 'popup' | 'discountPopup'>('users');
+  const [activeTab, setActiveTab] = useState<'users' | 'hero' | 'products' | 'planner' | 'pages' | 'posts' | 'notices' | 'menu' | 'popup' | 'discountPopup' | 'analytics' | 'visitors'>('users');
+  const [lastNonVisitorTab, setLastNonVisitorTab] = useState<'users' | 'hero' | 'products' | 'planner' | 'pages' | 'posts' | 'notices' | 'menu' | 'popup' | 'discountPopup' | 'analytics'>('users');
   const openVisitorLogsPage = () => {
     if (activeTab !== 'visitors') {
       setLastNonVisitorTab(activeTab);
@@ -2945,7 +2946,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
 
       {/* Navigation Tabs (좌우 여백 없이 칸에 딱 맞게 배치된 세련된 탭 바) */}
       <div className="w-full mb-3 sm:mb-5 bg-gray-100/90 p-1.5 rounded-none sm:rounded-2xl border-y sm:border border-gray-200/80 shadow-xs">
-        <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-1 sm:gap-1.5 w-full">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-11 gap-1 sm:gap-1.5 w-full">
           {[
             { id: 'users', icon: '👥', label: '회원' },
             { id: 'hero', icon: '🖼️', label: '슬라이드' },
@@ -2957,6 +2958,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
             { id: 'popup', icon: '🔔', label: '팝업' },
             { id: 'discountPopup', icon: '🏷️', label: '추천할인 팝업' },
             { id: 'menu', icon: '🔘', label: '메뉴' },
+            { id: 'analytics', icon: '📊', label: '방문자·이동경로' },
           ].map(tab => {
             const isActive = activeTab === tab.id;
             return (
@@ -2987,6 +2989,14 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
             onRequestAdminReauth={onRequestAdminReauth}
             onLogsRefreshed={() => void loadVisitorStats()}
             todayVisitorsCount={visitorStats?.todayVisitors ?? 0}
+          />
+        )}
+
+        {/* Visitor & Customer Journey Analytics Tab */}
+        {activeTab === 'analytics' && (
+          <AdminAnalyticsTab
+            onRefreshStats={() => void loadVisitorStats()}
+            onRequestAdminReauth={onRequestAdminReauth}
           />
         )}
 

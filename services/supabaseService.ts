@@ -1,7 +1,6 @@
 import { getSupabase, isSupabaseConfigured, setAdminSessionToken, clearAdminSessionToken, getAdminSessionToken } from './supabaseClient';
 import { setCloudinaryConfig } from './uploadService';
 import { storageService } from './storageService';
-import { fetchSyncedVisitorStats } from '../utils/analyticsTracker';
 import { 
   Product, 
   VideoItem, 
@@ -2380,16 +2379,6 @@ export const supabaseService = {
     const supabase = getSupabase();
 
     if (!supabase || !isSupabaseConfigured) {
-      const erpSnapshot = await fetchSyncedVisitorStats().catch(() => null);
-      if (erpSnapshot && (erpSnapshot.todayVisitors > 0 || erpSnapshot.totalVisitors > 0)) {
-        return {
-          todayVisitors: erpSnapshot.todayVisitors,
-          totalVisitors: erpSnapshot.totalVisitors,
-          todayDate: erpSnapshot.todayDate,
-          startDate: erpSnapshot.startDate,
-          source: 'supabase',
-        };
-      }
       let startDate = today;
       let todayVisitors = 0;
       let totalVisitors = 0;
@@ -2436,14 +2425,11 @@ export const supabaseService = {
       if (!rpcError && rpcData) {
         const rawToday = Number(rpcData.todayVisitors ?? 0);
         const rawTotal = Number(rpcData.totalVisitors ?? 0);
-        const erpSnapshot = await fetchSyncedVisitorStats().catch(() => null);
-        const localToday = Math.max(0, rawToday - unpurgedTodayOffset);
-        const localTotal = Math.max(0, rawTotal - unpurgedTodayOffset);
         return {
-          todayVisitors: Math.max(localToday, erpSnapshot?.todayVisitors ?? 0),
-          totalVisitors: Math.max(localTotal, erpSnapshot?.totalVisitors ?? 0),
+          todayVisitors: Math.max(0, rawToday - unpurgedTodayOffset),
+          totalVisitors: Math.max(0, rawTotal - unpurgedTodayOffset),
           todayDate: today,
-          startDate: String(rpcData.startDate || erpSnapshot?.startDate || today),
+          startDate: String(rpcData.startDate || today),
           source: 'supabase',
         };
       }
