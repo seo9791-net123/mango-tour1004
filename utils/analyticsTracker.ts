@@ -2,7 +2,10 @@ import { getAdminSessionToken } from '../services/supabaseClient';
 import { getErpSupabaseClient } from './supabaseClient';
 
 export const VISITOR_SESSION_ID_KEY = 'visitor_session_id';
+export const VISITOR_CODE_KEY = 'visitor_code';
 export const VISITOR_REFERRER_KEY = 'visitor_referrer';
+export const VISITOR_SOURCE_KEY = 'visitor_source';
+const VISITOR_STEP_COUNT_KEY = 'visitor_step_count';
 const VISITOR_SESSION_COUNTED_DATE_KEY = 'visitor_session_counted_date';
 const ERP_VISITOR_STATS_CACHE_KEY = 'mango_erp_visitor_stats_cache_v1';
 const LOCAL_VISITOR_STATS_KEY = 'mango_local_visitor_stats_v1';
@@ -16,8 +19,6 @@ export interface SyncedVisitorStatsSnapshot {
 }
 
 let initSessionPromise: Promise<SyncedVisitorStatsSnapshot | null> | null = null;
-let visitorStatsTableMissing = false;
-let visitorJourneysTableMissing = false;
 let lastTrackedActionKey = '';
 let lastTrackedActionAt = 0;
 
@@ -38,26 +39,6 @@ const getKstDate = (date: Date = new Date()): string => {
   }
   const kst = new Date(date.getTime() + 9 * 60 * 60 * 1000);
   return kst.toISOString().slice(0, 10);
-};
-
-const isMissingTableError = (err: unknown, tableName: string): boolean => {
-  const e = err as { code?: string; message?: string } | null;
-  const code = String(e?.code || '');
-  const msg = String(e?.message || '').toLowerCase();
-  return (
-    code === '42P01' ||
-    code === 'PGRST205' ||
-    msg.includes(`relation "public.${tableName}" does not exist`) ||
-    msg.includes(`could not find the table 'public.${tableName}'`) ||
-    msg.includes(`could not find the table '${tableName}'`)
-  );
-};
-
-const isMissingRpcError = (err: unknown): boolean => {
-  const e = err as { code?: string; message?: string } | null;
-  const code = String(e?.code || '');
-  const msg = String(e?.message || '').toLowerCase();
-  return code === 'PGRST202' || code === '42883' || msg.includes('could not find the function');
 };
 
 const isBotOrAdminSession = (): boolean => {
@@ -87,10 +68,14 @@ const isBotOrAdminSession = (): boolean => {
   return false;
 };
 
-const generateVisitorSessionId = (): string => {
+const generateVisitorCode = (): string => {
   const numPart = Math.floor(1000 + Math.random() * 9000);
+  return `V-${numPart}`;
+};
+
+const generateVisitorSessionId = (visitorCode: string): string => {
   const randPart = Math.random().toString(36).slice(2, 6).toUpperCase();
-  return `V-${numPart}-${randPart}`;
+  return `${visitorCode}-${randPart}`;
 };
 
 export const classifyReferrerSource = (rawReferrer: string): string => {
@@ -123,21 +108,41 @@ export const classifyReferrerSource = (rawReferrer: string): string => {
   }
 };
 
-export const ensureVisitorSessionContext = (): { sessionId: string; referrer: string } => {
+export const ensureVisitorSessionContext = (): {
+  sessionId: string;
+  visitorCode: string;
+  referrer: string;
+  source: string;
+} => {
+  let visitorCode = '';
   let sessionId = '';
   let referrer = '';
+  let source = '';
 
   try {
     if (typeof sessionStorage !== 'undefined') {
+      visitorCode = (sessionStorage.getItem(VISITOR_CODE_KEY) || '').trim();
       sessionId = (sessionStorage.getItem(VISITOR_SESSION_ID_KEY) || '').trim();
       referrer = (sessionStorage.getItem(VISITOR_REFERRER_KEY) || '').trim();
+      source = (sessionStorage.getItem(VISITOR_SOURCE_KEY) || '').trim();
     }
   } catch {
     // ignore storage read errors
   }
 
+  if (!visitorCode) {
+    visitorCode = sessionId && /^V-\d{4}/.test(sessionId) ? sessionId.slice(0, 6) : generateVisitorCode();
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(VISITOR_CODE_KEY, visitorCode);
+      }
+    } catch {
+      // ignore storage write errors
+    }
+  }
+
   if (!sessionId) {
-    sessionId = generateVisitorSessionId();
+    sessionId = generateVisitorSessionId(visitorCode);
     try {
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.setItem(VISITOR_SESSION_ID_KEY, sessionId);
@@ -147,29 +152,38 @@ export const ensureVisitorSessionContext = (): { sessionId: string; referrer: st
     }
   }
 
-  if (!referrer) {
-    const rawReferrer = typeof document !== 'undefined' ? String(document.referrer || '') : '';
-    referrer = classifyReferrerSource(rawReferrer);
+  if (!referrer || !source) {
+    const rawReferrer = typeof document !== 'undefined' ? String(document.referrer || '').trim() : '';
+    const resolvedReferrer = rawReferrer || '직접 유입';
+    const resolvedSource = classifyReferrerSource(rawReferrer);
+    if (!referrer) referrer = resolvedReferrer;
+    if (!source) source = resolvedSource;
+
     try {
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.setItem(VISITOR_REFERRER_KEY, referrer);
+        sessionStorage.setItem(VISITOR_SOURCE_KEY, source);
       }
     } catch {
       // ignore storage write errors
     }
   }
 
-  return { sessionId, referrer };
+  return { sessionId, visitorCode, referrer, source };
 };
 
-const extractRowDate = (row: Record<string, unknown>): string => {
-  const raw = row.stat_date ?? row.visit_date ?? row.date ?? '';
-  return String(raw).slice(0, 10);
-};
-
-const extractRowDailyCount = (row: Record<string, unknown>): number => {
-  const raw = row.daily_visitors ?? row.visit_count ?? row.count ?? 0;
-  return Math.max(0, Number(raw) || 0);
+const getNextStepLabel = (actionType: string, targetName: string): string => {
+  let nextStep = 1;
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const current = parseInt(sessionStorage.getItem(VISITOR_STEP_COUNT_KEY) || '0', 10) || 0;
+      nextStep = current + 1;
+      sessionStorage.setItem(VISITOR_STEP_COUNT_KEY, String(nextStep));
+    }
+  } catch {
+    nextStep = 1;
+  }
+  return `${nextStep}단계 · ${actionType}: ${targetName}`;
 };
 
 const syncLocalStatsCache = (snapshot: SyncedVisitorStatsSnapshot): void => {
@@ -210,61 +224,125 @@ const syncLocalStatsCache = (snapshot: SyncedVisitorStatsSnapshot): void => {
 };
 
 export const fetchSyncedVisitorStats = async (): Promise<SyncedVisitorStatsSnapshot | null> => {
-  if (visitorStatsTableMissing) return null;
   const erpSupabase = getErpSupabaseClient();
   if (!erpSupabase) return null;
 
   const today = getKstDate();
   try {
-    const { data, error } = await erpSupabase.from('visitor_stats').select('*');
+    const { data, error } = await erpSupabase
+      .from('visitor_stats')
+      .select('stat_date, daily_count');
+
     if (error) {
-      if (isMissingTableError(error, 'visitor_stats')) {
-        visitorStatsTableMissing = true;
-      }
+      console.error('[analyticsTracker] visitor_stats 집계 조회 실패:', error);
       return null;
     }
 
-    const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+    const rows = Array.isArray(data)
+      ? (data as Array<{ stat_date?: string; daily_count?: number }>)
+      : [];
+
     let todayVisitors = 0;
-    let sumDaily = 0;
-    let maxTotal = 0;
+    let totalVisitors = 0;
     let minDate = '';
 
     for (const row of rows) {
-      const rowDate = extractRowDate(row);
-      const daily = extractRowDailyCount(row);
-      const storedTotal = Math.max(0, Number(row.total_visitors) || 0);
-
-      sumDaily += daily;
-      if (storedTotal > maxTotal) maxTotal = storedTotal;
+      const rowDate = String(row.stat_date || '').slice(0, 10);
+      const count = Math.max(0, Number(row.daily_count) || 0);
+      totalVisitors += count;
       if (rowDate === today) {
-        todayVisitors = Math.max(todayVisitors, daily);
+        todayVisitors = Math.max(todayVisitors, count);
       }
       if (rowDate && (!minDate || rowDate < minDate)) {
         minDate = rowDate;
       }
     }
 
-    const totalVisitors = Math.max(todayVisitors, sumDaily, maxTotal);
     const snapshot: SyncedVisitorStatsSnapshot = {
       todayVisitors,
-      totalVisitors,
+      totalVisitors: Math.max(todayVisitors, totalVisitors),
       todayDate: today,
       startDate: minDate || today,
     };
 
     syncLocalStatsCache(snapshot);
     return snapshot;
-  } catch {
+  } catch (err) {
+    console.error('[analyticsTracker] visitor_stats 집계 조회 예외:', err);
     return null;
+  }
+};
+
+const upsertDailyVisitorStatsCount = async (today: string): Promise<boolean> => {
+  const erpSupabase = getErpSupabaseClient();
+  if (!erpSupabase) return false;
+
+  try {
+    const { data: existingRow, error: selectErr } = await erpSupabase
+      .from('visitor_stats')
+      .select('stat_date, daily_count')
+      .eq('stat_date', today)
+      .maybeSingle();
+
+    if (selectErr) {
+      console.error('[analyticsTracker] visitor_stats 오늘 날짜 조회 실패:', selectErr);
+      return false;
+    }
+
+    if (existingRow) {
+      const nextDailyCount = Math.max(0, Number(existingRow.daily_count) || 0) + 1;
+      const { error: updateErr } = await erpSupabase
+        .from('visitor_stats')
+        .update({ daily_count: nextDailyCount })
+        .eq('stat_date', today);
+
+      if (updateErr) {
+        console.error('[analyticsTracker] visitor_stats daily_count +1 업데이트 실패:', updateErr);
+        return false;
+      }
+      return true;
+    }
+
+    const { error: insertErr } = await erpSupabase
+      .from('visitor_stats')
+      .insert([{ stat_date: today, daily_count: 1 }]);
+
+    if (insertErr) {
+      if (String((insertErr as { code?: string }).code || '') === '23505') {
+        const { data: retryRow, error: retrySelectErr } = await erpSupabase
+          .from('visitor_stats')
+          .select('stat_date, daily_count')
+          .eq('stat_date', today)
+          .maybeSingle();
+
+        if (!retrySelectErr && retryRow) {
+          const retryCount = Math.max(0, Number(retryRow.daily_count) || 0) + 1;
+          const { error: retryUpdateErr } = await erpSupabase
+            .from('visitor_stats')
+            .update({ daily_count: retryCount })
+            .eq('stat_date', today);
+
+          if (!retryUpdateErr) return true;
+          console.error('[analyticsTracker] visitor_stats 재시도 업데이트 실패:', retryUpdateErr);
+          return false;
+        }
+      }
+      console.error('[analyticsTracker] visitor_stats 신규 행 삽입 실패:', insertErr);
+      return false;
+    }
+
+    return true;
+  } catch (err) {
+    console.error('[analyticsTracker] visitor_stats 업데이트 예외:', err);
+    return false;
   }
 };
 
 /**
  * 세션 첫 접속 시:
- * 1) sessionStorage에 익명 visitor_session_id 및 유입 경로(referrer) 생성
- * 2) Supabase increment_visitor_count RPC 호출로 오늘 방문자 수 +1 집계
- * 3) visitor_stats 테이블의 오늘/전체 방문자 수 합계를 불러와 동기화
+ * 1) sessionStorage에 익명 visitor_session_id, visitor_code, referrer, source 저장
+ * 2) ERP Supabase visitor_stats 테이블의 stat_date(YYYY-MM-DD) 행 daily_count를 +1 (없으면 daily_count: 1 신규 insert)
+ * 3) visitor_stats 전체 집계를 동기화
  */
 export const initVisitorAnalyticsSession = async (): Promise<SyncedVisitorStatsSnapshot | null> => {
   try {
@@ -290,24 +368,8 @@ export const initVisitorAnalyticsSession = async (): Promise<SyncedVisitorStatsS
       }
 
       if (!alreadyCountedSession) {
-        let rpcSucceeded = false;
-        try {
-          const { error: rpcError } = await erpSupabase.rpc('increment_visitor_count');
-          if (!rpcError) {
-            rpcSucceeded = true;
-          } else if (isMissingRpcError(rpcError)) {
-            const { error: paramRpcErr } = await erpSupabase.rpc('increment_visitor_count', {
-              p_date: today,
-            });
-            if (!paramRpcErr) {
-              rpcSucceeded = true;
-            }
-          }
-        } catch {
-          // ignore RPC failure and proceed safely
-        }
-
-        if (rpcSucceeded) {
+        const updated = await upsertDailyVisitorStatsCount(today);
+        if (updated) {
           try {
             if (typeof sessionStorage !== 'undefined') {
               sessionStorage.setItem(VISITOR_SESSION_COUNTED_DATE_KEY, today);
@@ -324,13 +386,15 @@ export const initVisitorAnalyticsSession = async (): Promise<SyncedVisitorStatsS
     });
 
     return await initSessionPromise;
-  } catch {
+  } catch (err) {
+    console.error('[analyticsTracker] 세션 초기화 예외:', err);
     return null;
   }
 };
 
 /**
- * 고객 행동 발생 시 visitor_journeys 테이블에 (session_id, referrer, action_type, target_name)을 비동기로 기록합니다.
+ * 고객 행동 발생 시 ERP Supabase visitor_journeys 테이블에
+ * (session_id, visitor_code, referrer, source, action_type, target_name, step_label)을 비동기로 기록합니다.
  */
 export const trackVisitorAction = async (
   actionType: string,
@@ -338,7 +402,6 @@ export const trackVisitorAction = async (
 ): Promise<void> => {
   try {
     if (isBotOrAdminSession()) return;
-    if (visitorJourneysTableMissing) return;
 
     const cleanActionType = String(actionType || '').trim();
     const cleanTargetName = String(targetName || '').trim();
@@ -352,23 +415,27 @@ export const trackVisitorAction = async (
     lastTrackedActionKey = dedupKey;
     lastTrackedActionAt = nowMs;
 
-    const { sessionId, referrer } = ensureVisitorSessionContext();
+    const { sessionId, visitorCode, referrer, source } = ensureVisitorSessionContext();
     const erpSupabase = getErpSupabaseClient();
     if (!erpSupabase) return;
 
-    const { error } = await erpSupabase.from('visitor_journeys').insert([
-      {
-        session_id: sessionId,
-        referrer,
-        action_type: cleanActionType,
-        target_name: cleanTargetName,
-      },
-    ]);
+    const stepLabel = getNextStepLabel(cleanActionType, cleanTargetName);
+    const payload = {
+      session_id: sessionId,
+      visitor_code: visitorCode,
+      referrer,
+      source,
+      action_type: cleanActionType,
+      target_name: cleanTargetName,
+      step_label: stepLabel,
+    };
 
-    if (error && isMissingTableError(error, 'visitor_journeys')) {
-      visitorJourneysTableMissing = true;
+    const { error } = await erpSupabase.from('visitor_journeys').insert([payload]);
+
+    if (error) {
+      console.error('[analyticsTracker] visitor_journeys 기록 실패:', error, payload);
     }
-  } catch {
-    // silent fail so UI is never affected
+  } catch (err) {
+    console.error('[analyticsTracker] visitor_journeys 예외 발생:', err);
   }
 };

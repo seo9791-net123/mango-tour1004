@@ -16,6 +16,8 @@ interface ErpClientStore {
   anonKey: string;
 }
 
+let hasWarnedMissingErpKey = false;
+
 const getErpClientStore = (): ErpClientStore => {
   const g = globalThis as Record<string, unknown>;
   if (!g[ERP_CLIENT_SINGLETON_KEY]) {
@@ -56,7 +58,9 @@ export const resolveErpSupabaseCredentials = (): { url: string; anonKey: string 
   const localMatchingKey =
     localSbUrl.includes('pmadzvwquvguplghsona.supabase.co') && localSbKey ? localSbKey : '';
   const envMatchingKey =
-    envMainUrl.includes('pmadzvwquvguplghsona.supabase.co') && envMainKey ? envMainKey : '';
+    (!envMainUrl || envMainUrl.includes('pmadzvwquvguplghsona.supabase.co')) && envMainKey
+      ? envMainKey
+      : '';
 
   const anonKey =
     validInlineKey ||
@@ -64,7 +68,6 @@ export const resolveErpSupabaseCredentials = (): { url: string; anonKey: string 
     localErpKey ||
     localMatchingKey ||
     envMatchingKey ||
-    envMainKey ||
     '';
 
   return { url, anonKey };
@@ -78,6 +81,13 @@ export const isErpSupabaseConfigured = (): boolean => {
 export const getErpSupabaseClient = (): SupabaseClient | null => {
   const { url, anonKey } = resolveErpSupabaseCredentials();
   if (!url || !anonKey || !url.startsWith('https://')) {
+    if (!hasWarnedMissingErpKey && typeof console !== 'undefined') {
+      hasWarnedMissingErpKey = true;
+      console.warn(
+        '[ERP Supabase] VITE_ERP_SUPABASE_ANON_KEY가 설정되지 않아 ERP 방문자 통계/이동 경로 전송이 대기 중입니다.',
+        { url }
+      );
+    }
     return null;
   }
 
@@ -98,7 +108,8 @@ export const getErpSupabaseClient = (): SupabaseClient | null => {
     store.url = url;
     store.anonKey = anonKey;
     return client;
-  } catch {
+  } catch (err) {
+    console.error('[ERP Supabase] 전용 클라이언트 초기화 실패:', err);
     return null;
   }
 };
