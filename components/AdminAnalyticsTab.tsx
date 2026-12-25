@@ -67,10 +67,22 @@ const AdminAnalyticsTab: React.FC<Props> = ({ onRefreshStats, onRequestAdminReau
   const [filterMode, setFilterMode] = useState<JourneyFilterMode>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  const loadAnalytics = useCallback(async () => {
+  const onRefreshStatsRef = React.useRef(onRefreshStats);
+  onRefreshStatsRef.current = onRefreshStats;
+
+  const isMountedRef = React.useRef(true);
+  React.useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const loadAnalytics = useCallback(async (syncParentStats: boolean = false) => {
     setIsLoading(true);
     try {
       const result = await fetchAdminAnalyticsDashboardData();
+      if (!isMountedRef.current) return;
       setData(result);
       setExpandedSessionIds((prev) => {
         if (Object.keys(prev).length > 0 || result.sessions.length === 0) {
@@ -78,19 +90,27 @@ const AdminAnalyticsTab: React.FC<Props> = ({ onRefreshStats, onRequestAdminReau
         }
         return { [result.sessions[0].sessionId]: true };
       });
-      onRefreshStats?.();
+      if (syncParentStats) {
+        try {
+          onRefreshStatsRef.current?.();
+        } catch {
+          // ignore parent refresh errors
+        }
+      }
     } catch (err) {
       console.warn('[AdminAnalyticsTab] 분석 데이터 조회 실패:', err);
     } finally {
-      setIsLoading(false);
+      if (isMountedRef.current) {
+        setIsLoading(false);
+      }
     }
-  }, [onRefreshStats]);
+  }, []);
 
   useEffect(() => {
-    void loadAnalytics();
+    void loadAnalytics(false);
 
     const handleRealtimeRefresh = () => {
-      void loadAnalytics();
+      void loadAnalytics(false);
     };
 
     window.addEventListener(VISITOR_JOURNEY_UPDATED_EVENT, handleRealtimeRefresh);
@@ -178,7 +198,7 @@ const AdminAnalyticsTab: React.FC<Props> = ({ onRefreshStats, onRequestAdminReau
           )}
           <button
             type="button"
-            onClick={() => void loadAnalytics()}
+            onClick={() => void loadAnalytics(true)}
             disabled={isLoading}
             className="px-4 py-2 rounded-xl bg-deepgreen hover:bg-emerald-800 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-1.5 cursor-pointer"
           >
