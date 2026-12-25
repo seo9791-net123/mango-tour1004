@@ -355,7 +355,7 @@ export const TripPlanner: React.FC<Props> = ({
   // DIY Region change handler
   const handleDIYLocationChange = (loc: string) => {
     setDiyLocation(loc);
-    void trackVisitorAction('filter_search', `[필터/검색] ${loc}`);
+    void trackVisitorAction('필터/검색', loc);
     const regionalCourses = getRegionalGolfCourses(loc).map(g => g.name);
     const courses: string[] = [];
     for (let i = 0; i < diyRounds; i++) {
@@ -819,7 +819,7 @@ export const TripPlanner: React.FC<Props> = ({
   // Open customizer for a package
   const handleOpenPackage = (pkg: CustomTripPackage) => {
     setActivePackage(pkg);
-    void trackVisitorAction('diy_quote', `[DIY 견적 실행] ${pkg.title}`);
+    void trackVisitorAction('견적/문의', `DIY 맞춤 견적 실행 - ${pkg.title}`);
     const initCourses = pkg.golfCourses ? [...pkg.golfCourses] : [];
     setCustomGolfCourses(initCourses);
     const nextBackup: Record<number, string> = {};
@@ -1981,8 +1981,8 @@ export const TripPlanner: React.FC<Props> = ({
     if (!(await ensureMemberLoginForQuotation())) return;
     setShowQuotePreviewModal(true);
     void trackVisitorAction(
-      'quote_view',
-      `[A4 견적서 열람] ${activePackage?.title || diyLocation}`
+      '견적/문의',
+      `A4 견적서 열람 - ${activePackage?.title || diyLocation}`
     );
   };
 

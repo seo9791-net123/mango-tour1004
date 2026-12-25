@@ -154,10 +154,7 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
       roundingNotice: false,
     });
     if (product?.title) {
-      void trackVisitorAction('product_view', `[상품상세] ${product.title}`, {
-        productId: product.id,
-        location: product.location,
-      });
+      void trackVisitorAction('상품 조회', product.title);
     }
   }, [product?.id]);
 

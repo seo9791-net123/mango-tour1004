@@ -1074,7 +1074,7 @@ const App: React.FC = () => {
     void supabaseService
       .recordDailyVisit()
       .then(() => initVisitorAnalyticsSession())
-      .then(() => trackVisitorAction('page_view', initialTarget))
+      .then(() => trackVisitorAction('메뉴 이동', initialTarget))
       .catch(() => {});
   }, [isDataLoaded, user?.role]);
 
@@ -1499,7 +1499,7 @@ const App: React.FC = () => {
     setSelectedProduct(undefined);
     setShowAuthModal(false);
     if (page !== 'admin') {
-      void trackVisitorAction('page_view', category || (page === 'home' ? '메인' : page));
+      void trackVisitorAction('메뉴 이동', category || (page === 'home' ? '메인' : page));
     }
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
@@ -1625,7 +1625,7 @@ const App: React.FC = () => {
     if (product) {
       setQuotationPersonCount(personCount && personCount >= 1 ? personCount : 1);
       setSelectedProduct(product);
-      void trackVisitorAction('quote_view', `[A4 견적서 열람] ${product.title}`);
+      void trackVisitorAction('견적/문의', `A4 견적서 열람 - ${product.title}`);
     }
   };
   const handleMenuClick = (label: string) => {
@@ -1642,7 +1642,7 @@ const App: React.FC = () => {
     );
     handleUpdatePosts(updated);
     setViewingHomePostId(post.id);
-    void trackVisitorAction('post_view', `[후기상세] ${post.title}`);
+    void trackVisitorAction('메뉴 이동', `커뮤니티 후기 - ${post.title}`);
   };
 
   const handleToggleHomePostLike = (post: CommunityPost) => {

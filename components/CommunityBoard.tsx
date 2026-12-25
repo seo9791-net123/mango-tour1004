@@ -1160,7 +1160,7 @@ const CommunityBoard: React.FC<Props> = ({
                     type="button"
                     onClick={() => {
                       setSelectedFilter(tab);
-                      void trackVisitorAction('filter_search', `[필터/검색] 커뮤니티 · ${tab}`);
+                      void trackVisitorAction('필터/검색', `커뮤니티 · ${tab}`);
                     }}
                     className={`px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-semibold transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 ${
                       isActive
