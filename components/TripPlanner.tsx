@@ -15,6 +15,7 @@ import { unifyDinnerText } from '../utils/productDisplayUtils';
 import { useQuotationMobileLock } from '../utils/useQuotationMobileLock';
 import { hasCustomerSendInfo, sendQuotationToTelegram } from '../utils/telegramService';
 import { QuotationContactPromptModal, QuotationSendSuccessModal } from './QuotationSendModals';
+import { trackVisitorAction } from '../utils/analyticsTracker';
 
 interface Props {
   packages?: CustomTripPackage[];
@@ -354,6 +355,7 @@ export const TripPlanner: React.FC<Props> = ({
   // DIY Region change handler
   const handleDIYLocationChange = (loc: string) => {
     setDiyLocation(loc);
+    void trackVisitorAction('filter_search', `[필터/검색] ${loc}`);
     const regionalCourses = getRegionalGolfCourses(loc).map(g => g.name);
     const courses: string[] = [];
     for (let i = 0; i < diyRounds; i++) {
@@ -817,6 +819,7 @@ export const TripPlanner: React.FC<Props> = ({
   // Open customizer for a package
   const handleOpenPackage = (pkg: CustomTripPackage) => {
     setActivePackage(pkg);
+    void trackVisitorAction('diy_quote', `[DIY 견적 실행] ${pkg.title}`);
     const initCourses = pkg.golfCourses ? [...pkg.golfCourses] : [];
     setCustomGolfCourses(initCourses);
     const nextBackup: Record<number, string> = {};
@@ -1977,6 +1980,10 @@ export const TripPlanner: React.FC<Props> = ({
   const handleOpenQuotePreview = async () => {
     if (!(await ensureMemberLoginForQuotation())) return;
     setShowQuotePreviewModal(true);
+    void trackVisitorAction(
+      'quote_view',
+      `[A4 견적서 열람] ${activePackage?.title || diyLocation}`
+    );
   };
 
   // Open 1:1 Online Inquiry Modal

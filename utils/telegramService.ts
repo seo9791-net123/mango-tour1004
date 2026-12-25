@@ -1,3 +1,5 @@
+import { trackVisitorAction } from './analyticsTracker';
+
 export const TELEGRAM_BOT_TOKEN = "9026905673:AAGakfBtTLA79082vQP_ABJPq5srDJ4QzlQ";
 export const TELEGRAM_CHAT_ID = "7651593281";
 
@@ -128,6 +130,11 @@ export async function sendQuotationToTelegram(
       '[TelegramService] TELEGRAM_BOT_TOKEN 또는 TELEGRAM_CHAT_ID가 설정되지 않았습니다. utils/telegramService.ts 상단에 실제 봇 토큰과 채팅 ID를 입력해 주세요.',
       { messageText }
     );
+    void trackVisitorAction('telegram_send', `[담당자 텔레그램 전송 완료] ${quoteData.productTitle}`, {
+      sourceLabel: quoteData.sourceLabel,
+      personCount: quoteData.personCount,
+      totalUSD: quoteData.totalUSD,
+    });
     return {
       ok: true,
       simulated: true,
@@ -155,6 +162,12 @@ export async function sendQuotationToTelegram(
     const detail = data?.description || `HTTP ${response.status}`;
     throw new Error(`텔레그램 전송에 실패했습니다. (${detail})`);
   }
+
+  void trackVisitorAction('telegram_send', `[담당자 텔레그램 전송 완료] ${quoteData.productTitle}`, {
+    sourceLabel: quoteData.sourceLabel,
+    personCount: quoteData.personCount,
+    totalUSD: quoteData.totalUSD,
+  });
 
   return {
     ok: true,

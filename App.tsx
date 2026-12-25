@@ -41,6 +41,7 @@ import CustomDialogHost from './components/CustomDialogHost';
 import BackButton from './components/BackButton';
 import WelcomePopupModal from './components/WelcomePopupModal';
 import { appAlert } from './services/dialogService';
+import { initVisitorAnalyticsSession, trackVisitorAction } from './utils/analyticsTracker';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -1069,7 +1070,12 @@ const App: React.FC = () => {
       void supabaseService.excludeAdminFromVisitorStats();
       return;
     }
-    void supabaseService.recordDailyVisit();
+    const initialTarget = selectedCategory || (currentPage === 'home' ? '메인' : currentPage);
+    void supabaseService
+      .recordDailyVisit()
+      .then(() => initVisitorAnalyticsSession())
+      .then(() => trackVisitorAction('page_view', initialTarget))
+      .catch(() => {});
   }, [isDataLoaded, user?.role]);
 
   // Update Handlers (Updates State, LocalStorage, and Supabase)
@@ -1492,6 +1498,9 @@ const App: React.FC = () => {
     setIsChatOpen(false);
     setSelectedProduct(undefined);
     setShowAuthModal(false);
+    if (page !== 'admin') {
+      void trackVisitorAction('page_view', category || (page === 'home' ? '메인' : page));
+    }
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
@@ -1616,6 +1625,7 @@ const App: React.FC = () => {
     if (product) {
       setQuotationPersonCount(personCount && personCount >= 1 ? personCount : 1);
       setSelectedProduct(product);
+      void trackVisitorAction('quote_view', `[A4 견적서 열람] ${product.title}`);
     }
   };
   const handleMenuClick = (label: string) => {
@@ -1632,6 +1642,7 @@ const App: React.FC = () => {
     );
     handleUpdatePosts(updated);
     setViewingHomePostId(post.id);
+    void trackVisitorAction('post_view', `[후기상세] ${post.title}`);
   };
 
   const handleToggleHomePostLike = (post: CommunityPost) => {

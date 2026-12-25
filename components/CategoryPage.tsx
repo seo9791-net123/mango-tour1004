@@ -14,6 +14,7 @@ import RecommendedDiscountModal, {
   isDiscountPopupHiddenToday,
   hideDiscountPopupToday
 } from './RecommendedDiscountModal';
+import { trackVisitorAction } from '../utils/analyticsTracker';
 
 interface Props {
   category: string;
@@ -242,7 +243,10 @@ const CategoryPage: React.FC<Props> = ({
                   type="button"
                   role="tab"
                   aria-selected={isActive}
-                  onClick={() => setSelectedDuration(opt.key)}
+                  onClick={() => {
+                    setSelectedDuration(opt.key);
+                    void trackVisitorAction('filter_search', `[필터/검색] ${category} · ${opt.label}`);
+                  }}
                   className={`group relative flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl transition-all duration-200 whitespace-nowrap shrink-0 active:scale-95 cursor-pointer shadow-sm ${
                     isActive
                       ? 'bg-[#0A7E54] text-white'
@@ -277,7 +281,10 @@ const CategoryPage: React.FC<Props> = ({
                     <button
                       key={t.key}
                       type="button"
-                      onClick={() => setSelectedType(t.key)}
+                      onClick={() => {
+                        setSelectedType(t.key);
+                        void trackVisitorAction('filter_search', `[필터/검색] ${category} · ${t.label}`);
+                      }}
                       className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
                         active
                           ? 'bg-gray-900 text-white'

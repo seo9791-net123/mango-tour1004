@@ -27,6 +27,7 @@ import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { stripHtmlToPlainText } from '../utils/richTextUtils';
 import { sendQuotationToTelegram } from '../utils/telegramService';
 import { QuotationContactPromptModal, QuotationSendSuccessModal } from './QuotationSendModals';
+import { trackVisitorAction } from '../utils/analyticsTracker';
 import {
   CorePointTabKey,
   getItineraryDayTitle,
@@ -152,6 +153,12 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
       cancellationPolicy: false,
       roundingNotice: false,
     });
+    if (product?.title) {
+      void trackVisitorAction('product_view', `[상품상세] ${product.title}`, {
+        productId: product.id,
+        location: product.location,
+      });
+    }
   }, [product?.id]);
 
   useEffect(() => {

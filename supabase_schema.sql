@@ -848,3 +848,74 @@ CREATE POLICY "Admin delete product images"
   ON storage.objects FOR DELETE
   USING (bucket_id = 'products' AND public.is_mango_admin());
 
+-- =====================================================================
+-- 8) 통합관리 시스템(ERP) 연동용 방문자 집계 및 고객 이동 경로 추적 테이블
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS public.visitor_stats (
+  stat_date DATE PRIMARY KEY,
+  daily_visitors INTEGER NOT NULL DEFAULT 0,
+  total_visitors INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.visitor_stats ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public read visitor_stats" ON public.visitor_stats;
+DROP POLICY IF EXISTS "Public insert visitor_stats" ON public.visitor_stats;
+DROP POLICY IF EXISTS "Public update visitor_stats" ON public.visitor_stats;
+CREATE POLICY "Public read visitor_stats"
+  ON public.visitor_stats FOR SELECT
+  USING (true);
+CREATE POLICY "Public insert visitor_stats"
+  ON public.visitor_stats FOR INSERT
+  WITH CHECK (daily_visitors >= 0 AND total_visitors >= 0);
+CREATE POLICY "Public update visitor_stats"
+  ON public.visitor_stats FOR UPDATE
+  USING (true)
+  WITH CHECK (daily_visitors >= 0 AND total_visitors >= 0);
+
+CREATE TABLE IF NOT EXISTS public.visitor_journeys (
+  session_id TEXT PRIMARY KEY,
+  visitor_id TEXT NOT NULL DEFAULT '',
+  visit_date DATE NOT NULL,
+  started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_action_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  referrer TEXT NOT NULL DEFAULT '',
+  referrer_source TEXT NOT NULL DEFAULT '직접 유입',
+  landing_path TEXT NOT NULL DEFAULT '/',
+  device_type TEXT NOT NULL DEFAULT 'PC',
+  steps JSONB NOT NULL DEFAULT '[]'::jsonb,
+  total_steps INTEGER NOT NULL DEFAULT 0,
+  latest_action_type TEXT NOT NULL DEFAULT '',
+  latest_target_name TEXT NOT NULL DEFAULT '',
+  has_diy_quote BOOLEAN NOT NULL DEFAULT FALSE,
+  has_telegram_sent BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_visitor_journeys_visit_date_last_action
+  ON public.visitor_journeys (visit_date DESC, last_action_at DESC);
+CREATE INDEX IF NOT EXISTS idx_visitor_journeys_conversion
+  ON public.visitor_journeys (visit_date DESC, has_diy_quote, has_telegram_sent);
+
+ALTER TABLE public.visitor_journeys ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public read visitor_journeys" ON public.visitor_journeys;
+DROP POLICY IF EXISTS "Public insert visitor_journeys" ON public.visitor_journeys;
+DROP POLICY IF EXISTS "Public update visitor_journeys" ON public.visitor_journeys;
+DROP POLICY IF EXISTS "Admin delete visitor_journeys" ON public.visitor_journeys;
+CREATE POLICY "Public read visitor_journeys"
+  ON public.visitor_journeys FOR SELECT
+  USING (true);
+CREATE POLICY "Public insert visitor_journeys"
+  ON public.visitor_journeys FOR INSERT
+  WITH CHECK (length(trim(session_id)) BETWEEN 8 AND 128);
+CREATE POLICY "Public update visitor_journeys"
+  ON public.visitor_journeys FOR UPDATE
+  USING (length(trim(session_id)) BETWEEN 8 AND 128)
+  WITH CHECK (length(trim(session_id)) BETWEEN 8 AND 128);
+CREATE POLICY "Admin delete visitor_journeys"
+  ON public.visitor_journeys FOR DELETE
+  USING (public.is_mango_admin());
+
+
