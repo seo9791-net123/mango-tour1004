@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { Send } from 'lucide-react';
 import { CustomTripPackage, PackageOptionItem, MasterOptionPool, Product, TravelStyleDiyTransfer } from '../types';
 import { INITIAL_MASTER_OPTION_POOL } from '../constants';
 import { A4QuotationDocument, CostItem, ItineraryDay, ReservationNoticeData } from './A4QuotationDocument';
@@ -12,6 +13,8 @@ import { appAlert } from '../services/dialogService';
 import { sanitizeNonGolfPriceText } from '../utils/costBreakdownUtils';
 import { unifyDinnerText } from '../utils/productDisplayUtils';
 import { useQuotationMobileLock } from '../utils/useQuotationMobileLock';
+import { hasCustomerSendInfo, sendQuotationToTelegram } from '../utils/telegramService';
+import { QuotationContactPromptModal, QuotationSendSuccessModal } from './QuotationSendModals';
 
 interface Props {
   packages?: CustomTripPackage[];
@@ -130,6 +133,11 @@ export const TripPlanner: React.FC<Props> = ({
   const [showHotelModal, setShowHotelModal] = useState<boolean>(false);
   const [showVehicleModal, setShowVehicleModal] = useState<boolean>(false);
   const [showDinnerModal, setShowDinnerModal] = useState<boolean>(false);
+  const [showTelegramContactModal, setShowTelegramContactModal] = useState<boolean>(false);
+  const [showTelegramSuccessModal, setShowTelegramSuccessModal] = useState<boolean>(false);
+  const [isSendingToTelegram, setIsSendingToTelegram] = useState<boolean>(false);
+  const [telegramSendError, setTelegramSendError] = useState<string | null>(null);
+  const telegramSourceLabelRef = useRef<string>('내 맘대로 여행 만들기');
 
   const quotationCardRef = useRef<HTMLDivElement>(null);
   const a4QuotationPrintRef = useRef<HTMLDivElement>(null);
@@ -248,7 +256,9 @@ export const TripPlanner: React.FC<Props> = ({
     showHotelModal ||
     showVehicleModal ||
     showDinnerModal ||
-    submissionNotice
+    submissionNotice ||
+    showTelegramContactModal ||
+    showTelegramSuccessModal
   );
 
   useEffect(() => {
@@ -1869,17 +1879,97 @@ export const TripPlanner: React.FC<Props> = ({
     }
   };
 
-  // KakaoTalk Consultation handler with text copy
-  const handleKakaoInquiry = async () => {
-    if (!(await ensureMemberLoginForQuotation())) return;
-    setShowKakaoModal(true);
+  // Direct Telegram quotation submission for "담당자에게 전송하기"
+  const executeSendToTelegram = async (
+    overrideInfo?: {
+      customerName: string;
+      customerContact: string;
+      customerNotes: string;
+    },
+    sourceLabelOverride?: string
+  ) => {
+    if (!activePackage || isSendingToTelegram) return;
+    setIsSendingToTelegram(true);
+    setTelegramSendError(null);
 
-    const text = generateQuotationText();
     try {
-      await navigator.clipboard.writeText(text);
-      showToast('📋 견적서 내용이 클립보드에 복사되었습니다.');
-    } catch (e) {
-      console.warn('Text clipboard write error:', e);
+      const finalName = (overrideInfo?.customerName || customerName || '').trim();
+      const finalContact = (overrideInfo?.customerContact || customerContact || '').trim();
+      const finalNotes = (overrideInfo?.customerNotes ?? customerNotes ?? '').trim();
+
+      if (overrideInfo) {
+        if (finalName) setCustomerName(finalName);
+        if (finalContact) setCustomerContact(finalContact);
+        if (overrideInfo.customerNotes) setCustomerNotes(overrideInfo.customerNotes);
+      }
+
+      const a4CostItems = getA4CostItems();
+      const reservationNotice = getReservationNoticeData();
+      const includedOptions = activePackage.options.filter((o) => selectedOptionIds.has(o.id));
+      const excludedOptions = activePackage.options
+        .filter((o) => !selectedOptionIds.has(o.id))
+        .map((o) => getConciseOptionLabel(o));
+
+      const selectedOptionLines =
+        a4CostItems.length > 0
+          ? a4CostItems.map(
+              (item) =>
+                `[${item.category}] ${sanitizeNonGolfPriceText(item.detail) || item.detail} (${item.quantity})`
+            )
+          : includedOptions.map(
+              (opt) => `[${opt.category}] ${sanitizeNonGolfPriceText(getOptionDisplayName(opt))}`
+            );
+
+      const tourName =
+        activePackage.title ||
+        reservationNotice?.productTitle ||
+        `[고객 맞춤 DIY] ${diyLocation} 맞춤 투어`;
+      const tourLocation = activePackage.location || reservationNotice?.region || diyLocation;
+      const tourDuration = activePackage.duration || reservationNotice?.duration || `${diyNights}박 ${diyDays}일`;
+
+      await sendQuotationToTelegram({
+        customerName: finalName,
+        customerContact: finalContact,
+        productTitle: tourName,
+        region: tourLocation,
+        duration: tourDuration,
+        departureDate: departureDate || '미정',
+        personCount,
+        selectedOptions: selectedOptionLines,
+        excludedOptions,
+        perPersonUSD: currentTotalPerPerson,
+        perPersonKRW: currentTotalPerPerson * USD_TO_KRW,
+        totalUSD: currentTotalGroup,
+        totalKRW: currentTotalGroup * USD_TO_KRW,
+        customerNotes: finalNotes,
+        sourceLabel: sourceLabelOverride || telegramSourceLabelRef.current || '내 맘대로 여행 만들기',
+      });
+
+      setShowTelegramContactModal(false);
+      setShowKakaoModal(false);
+      setShowTelegramSuccessModal(true);
+    } catch (err) {
+      const failMsg = extractReadableErrorMessage(
+        err,
+        '담당자 전송 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.'
+      );
+      setTelegramSendError(failMsg);
+      if (!showTelegramContactModal) {
+        showToast(`⚠️ ${failMsg}`);
+      }
+    } finally {
+      setIsSendingToTelegram(false);
+    }
+  };
+
+  const handleClickSendToManager = async (sourceLabel = '내 맘대로 여행 만들기') => {
+    if (!activePackage || isSendingToTelegram) return;
+    telegramSourceLabelRef.current = sourceLabel;
+    if (hasCustomerSendInfo(customerName, customerContact)) {
+      await executeSendToTelegram(undefined, sourceLabel);
+    } else {
+      setTelegramSendError(null);
+      setShowTelegramContactModal(true);
     }
   };
 
@@ -3825,14 +3915,27 @@ export const TripPlanner: React.FC<Props> = ({
 
                 {/* Primary Action Buttons */}
                 <div className="space-y-2.5 pt-1 sm:pt-2">
-                  {/* Kakao button */}
+                  {/* Send directly to Manager via Telegram */}
                   <button
                     type="button"
-                    onClick={handleKakaoInquiry}
-                    className="w-full py-3.5 sm:py-4 bg-[#FEE500] text-[#191919] font-bold rounded-2xl hover:bg-[#FDD835] transition-all duration-200 flex items-center justify-center gap-2 text-xs sm:text-sm md:text-base tracking-tight active:scale-95 cursor-pointer"
+                    onClick={() => handleClickSendToManager('내 맘대로 여행 만들기')}
+                    disabled={isSendingToTelegram}
+                    className="w-full py-3.5 sm:py-4 bg-[#FEE500] text-[#191919] font-extrabold rounded-2xl hover:bg-[#FDD835] transition-all duration-200 flex items-center justify-center gap-2 text-xs sm:text-sm md:text-base tracking-tight active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    <span>💬</span>
-                    <span>카카오톡으로 즉시 견적 문의하기</span>
+                    {isSendingToTelegram ? (
+                      <>
+                        <span
+                          className="inline-block w-4 h-4 border-2 border-[#191919]/25 border-t-[#191919] rounded-full animate-spin shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>전송 중...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>담당자에게 전송하기</span>
+                      </>
+                    )}
                   </button>
 
                   {/* 1:1 Online Inquiry (Auto PDF + Email + Kakao Hook) */}
@@ -4317,13 +4420,24 @@ export const TripPlanner: React.FC<Props> = ({
               <div className="space-y-2 pt-1 w-full max-w-full box-border">
                 <button
                   type="button"
-                  onClick={() => {
-                    window.open('https://open.kakao.com/o/sSFSVlZi', '_blank');
-                  }}
-                  className="w-full py-4 md:py-4.5 bg-[#FEE500] text-[#191919] font-black rounded-2xl hover:bg-[#FDD835] transition shadow-lg text-xs sm:text-sm md:text-base flex items-center justify-center gap-2 active:scale-95 cursor-pointer box-border"
+                  onClick={() => handleClickSendToManager('견적 요약 모달')}
+                  disabled={isSendingToTelegram}
+                  className="w-full py-4 md:py-4.5 bg-[#FEE500] text-[#191919] font-black rounded-2xl hover:bg-[#FDD835] transition shadow-lg text-xs sm:text-sm md:text-base flex items-center justify-center gap-2 active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer box-border"
                 >
-                  <span>💬</span>
-                  <span>카카오톡 오픈채팅방 바로가기</span>
+                  {isSendingToTelegram ? (
+                    <>
+                      <span
+                        className="inline-block w-4 h-4 border-2 border-[#191919]/25 border-t-[#191919] rounded-full animate-spin shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>전송 중...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>담당자에게 전송하기</span>
+                    </>
+                  )}
                 </button>
 
                 <div className="grid grid-cols-2 gap-2 w-full max-w-full box-border">
@@ -6072,16 +6186,18 @@ export const TripPlanner: React.FC<Props> = ({
                 showDetailedCosts={showDetailedCosts}
                 isLoggedIn={isLoggedIn}
                 onRequireLogin={ensureMemberLoginForQuotation}
+                onSendToManager={() => handleClickSendToManager('A4 여행 견적 및 일정 안내서')}
+                isSendingToManager={isSendingToTelegram}
               />
             </div>
 
             {/* Unified Sticky Bottom Action Bar */}
             <div
-              className="no-print bg-white/95 backdrop-blur-md border-t border-black/[0.08] px-3 sm:px-6 py-2.5 sm:py-3.5 flex items-center justify-between gap-2.5 shrink-0 z-20"
+              className="no-print bg-white/95 backdrop-blur-md border-t border-black/[0.08] px-3 sm:px-6 py-2.5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0 z-20"
               style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 0.75rem)' }}
             >
-              <div className="min-w-0">
-                <span className="text-[10px] sm:text-xs text-[#8E8E93] font-semibold block">
+              <div className="min-w-0 flex sm:block items-baseline justify-between gap-2">
+                <span className="text-[10px] sm:text-xs text-[#8E8E93] font-semibold block truncate">
                   총 {personCount}인 예상 견적 (1인 약 ${currentTotalPerPerson.toLocaleString()})
                 </span>
                 <div className="text-sm sm:text-lg font-black text-[#0A7E54] tabular-nums truncate">
@@ -6092,23 +6208,35 @@ export const TripPlanner: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <a
-                  href="https://open.kakao.com/o/sSFSVlZi"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-3 bg-[#FEE500] hover:bg-[#FDD835] text-[#191919] font-bold rounded-xl text-xs sm:text-sm transition active:scale-95"
+              <div className="grid grid-cols-2 sm:flex items-center gap-1.5 sm:gap-2 shrink-0 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => handleClickSendToManager('A4 여행 견적 및 일정 안내서')}
+                  disabled={isSendingToTelegram}
+                  className="inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-2.5 sm:py-3 bg-[#FEE500] hover:bg-[#FDD835] text-[#191919] font-extrabold rounded-xl text-[11px] sm:text-sm transition active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
                 >
-                  <span>💬</span>
-                  <span>카톡 상담</span>
-                </a>
+                  {isSendingToTelegram ? (
+                    <>
+                      <span
+                        className="inline-block w-3.5 h-3.5 border-2 border-[#191919]/25 border-t-[#191919] rounded-full animate-spin shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>전송 중...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>담당자에게 전송하기</span>
+                    </>
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     setShowQuotePreviewModal(false);
                     handleOpenOnlineInquiry();
                   }}
-                  className="px-4 sm:px-6 py-3 bg-[#0A7E54] hover:bg-[#086945] text-white font-bold rounded-xl text-xs sm:text-sm md:text-base shadow-md transition-all duration-200 flex items-center gap-1.5 active:scale-95 cursor-pointer whitespace-nowrap"
+                  className="px-2.5 sm:px-6 py-2.5 sm:py-3 bg-[#0A7E54] hover:bg-[#086945] text-white font-bold rounded-xl text-[11px] sm:text-sm md:text-base shadow-md transition-all duration-200 flex items-center justify-center gap-1 sm:gap-1.5 active:scale-95 cursor-pointer whitespace-nowrap"
                 >
                   <span>📩</span>
                   <span>1:1 온라인 견적 신청하기</span>
@@ -6118,6 +6246,29 @@ export const TripPlanner: React.FC<Props> = ({
           </div>
         </div>
       )}
+
+      {activePackage && (
+        <QuotationContactPromptModal
+          isOpen={showTelegramContactModal}
+          initialName={customerName}
+          initialContact={customerContact}
+          initialNotes={customerNotes}
+          productTitle={activePackage.title}
+          personCount={personCount}
+          departureDate={departureDate}
+          totalUSD={currentTotalGroup}
+          totalKRW={currentTotalGroup * USD_TO_KRW}
+          isSending={isSendingToTelegram}
+          errorMessage={telegramSendError}
+          onClose={() => !isSendingToTelegram && setShowTelegramContactModal(false)}
+          onSubmit={(info) => executeSendToTelegram(info)}
+        />
+      )}
+
+      <QuotationSendSuccessModal
+        isOpen={showTelegramSuccessModal}
+        onClose={() => setShowTelegramSuccessModal(false)}
+      />
 
     </div>
   );

@@ -11,6 +11,7 @@ import {
   Flag,
   Minus,
   Plus,
+  Send,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -24,6 +25,8 @@ import BackButton from './BackButton';
 import RichHtmlContent from './RichHtmlContent';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { stripHtmlToPlainText } from '../utils/richTextUtils';
+import { sendQuotationToTelegram } from '../utils/telegramService';
+import { QuotationContactPromptModal, QuotationSendSuccessModal } from './QuotationSendModals';
 import {
   CorePointTabKey,
   getItineraryDayTitle,
@@ -45,7 +48,6 @@ interface Props {
   onOpenQuotation?: (productId: string, personCount?: number) => void;
 }
 
-const KAKAO_OPEN_CHAT_URL = 'https://open.kakao.com/o/sSFSVlZi';
 const USD_TO_KRW = 1360;
 
 const extractCoreTag = (product: Product): string => {
@@ -126,6 +128,13 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
     cancellationPolicy: false,
     roundingNotice: false,
   });
+  const [savedCustomerName, setSavedCustomerName] = useState('');
+  const [savedCustomerContact, setSavedCustomerContact] = useState('');
+  const [savedCustomerNotes, setSavedCustomerNotes] = useState('');
+  const [showTelegramContactModal, setShowTelegramContactModal] = useState(false);
+  const [showTelegramSuccessModal, setShowTelegramSuccessModal] = useState(false);
+  const [isSendingToTelegram, setIsSendingToTelegram] = useState(false);
+  const [telegramSendError, setTelegramSendError] = useState<string | null>(null);
 
   useBodyScrollLock(Boolean(product));
 
@@ -219,6 +228,69 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
   const unitPriceKRW = Math.round(unitPriceUSD * USD_TO_KRW);
   const totalUSD = unitPriceUSD * adultCount;
   const totalKRW = Math.round(totalUSD * USD_TO_KRW);
+
+  const executeProductTelegramSend = async (info: {
+    customerName: string;
+    customerContact: string;
+    customerNotes: string;
+  }) => {
+    if (isSendingToTelegram) return;
+    setIsSendingToTelegram(true);
+    setTelegramSendError(null);
+    try {
+      setSavedCustomerName(info.customerName);
+      setSavedCustomerContact(info.customerContact);
+      setSavedCustomerNotes(info.customerNotes);
+
+      const includedLines = structuredInclusions.flatMap((group) =>
+        group.items.map((item) => `[${group.category}] ${item}`)
+      );
+      if (golfCourseItems.length > 0) {
+        includedLines.unshift(
+          `[포함 골프장] ${golfCourseItems.map((c) => c.name).join(' · ')}`
+        );
+      }
+
+      await sendQuotationToTelegram({
+        customerName: info.customerName,
+        customerContact: info.customerContact,
+        productTitle: product.title,
+        region: product.location,
+        duration: product.duration,
+        personCount: adultCount,
+        selectedOptions: includedLines,
+        perPersonUSD: unitPriceUSD,
+        perPersonKRW: unitPriceKRW,
+        totalUSD,
+        totalKRW,
+        customerNotes: info.customerNotes,
+        sourceLabel: '상품 상세 견적 안내',
+      });
+
+      setShowTelegramContactModal(false);
+      setShowTelegramSuccessModal(true);
+    } catch (err) {
+      setTelegramSendError(
+        err instanceof Error ? err.message : '담당자 전송 중 오류가 발생했습니다.'
+      );
+    } finally {
+      setIsSendingToTelegram(false);
+    }
+  };
+
+  const handleClickSendToManager = async () => {
+    if (isSendingToTelegram) return;
+    if (savedCustomerName.trim() && savedCustomerContact.trim()) {
+      await executeProductTelegramSend({
+        customerName: savedCustomerName.trim(),
+        customerContact: savedCustomerContact.trim(),
+        customerNotes: savedCustomerNotes.trim(),
+      });
+    } else {
+      setTelegramSendError(null);
+      setShowTelegramContactModal(true);
+    }
+  };
 
   const highlightGridColsClass =
     highlights.length <= 4
@@ -462,17 +534,27 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
 
               {/* Action Buttons */}
               <div className="flex flex-col gap-2.5">
-                <a
-                  href={KAKAO_OPEN_CHAT_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-3.5 px-4 bg-[#FEE500] hover:bg-[#F5DC00] text-[#191919] rounded-2xl font-extrabold text-sm sm:text-[15px] shadow-xs border border-black/[0.08] active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                <button
+                  type="button"
+                  onClick={handleClickSendToManager}
+                  disabled={isSendingToTelegram}
+                  className="w-full py-3.5 px-4 bg-[#FEE500] hover:bg-[#F5DC00] text-[#191919] rounded-2xl font-extrabold text-sm sm:text-[15px] shadow-xs border border-black/[0.08] active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer"
                 >
-                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path d="M12 3C6.48 3 2 6.58 2 11c0 2.84 1.88 5.33 4.71 6.73l-.96 3.55c-.08.3.26.54.52.37l4.2-2.77c.5.08 1.01.12 1.53.12 5.52 0 10-3.58 10-8s-4.48-8-10-8Z" />
-                  </svg>
-                  <span>카카오톡 1:1 견적 문의</span>
-                </a>
+                  {isSendingToTelegram ? (
+                    <>
+                      <span
+                        className="inline-block w-4 h-4 border-2 border-[#191919]/25 border-t-[#191919] rounded-full animate-spin shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>전송 중...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>담당자에게 전송하기</span>
+                    </>
+                  )}
+                </button>
 
                 {onOpenQuotation && (
                   <button
@@ -959,6 +1041,26 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onOpenQuotation
           </div>
         </div>
       </main>
+
+      <QuotationContactPromptModal
+        isOpen={showTelegramContactModal}
+        initialName={savedCustomerName}
+        initialContact={savedCustomerContact}
+        initialNotes={savedCustomerNotes}
+        productTitle={product.title}
+        personCount={adultCount}
+        totalUSD={totalUSD}
+        totalKRW={totalKRW}
+        isSending={isSendingToTelegram}
+        errorMessage={telegramSendError}
+        onClose={() => !isSendingToTelegram && setShowTelegramContactModal(false)}
+        onSubmit={executeProductTelegramSend}
+      />
+
+      <QuotationSendSuccessModal
+        isOpen={showTelegramSuccessModal}
+        onClose={() => setShowTelegramSuccessModal(false)}
+      />
     </div>
   );
 

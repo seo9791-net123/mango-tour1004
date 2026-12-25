@@ -1,14 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { Send, ShieldCheck } from 'lucide-react';
 import { Product } from '../types';
 import { COMPANY_INFO } from '../constants';
 import A4QuotationDocument, { CostItem, ItineraryDay, ReservationNoticeData } from './A4QuotationDocument';
-import { getTravelDays, getServiceDays, calculateCostItemTotal } from '../utils/costBreakdownUtils';
+import { getTravelDays, getServiceDays, calculateCostItemTotal, sanitizeNonGolfPriceText } from '../utils/costBreakdownUtils';
 import { generateQuotationPdf } from '../utils/quotationExportUtils';
 import { extractReadableErrorMessage, submitQuotationWithPdf } from '../services/quotationSubmitService';
 import { useQuotationMobileLock } from '../utils/useQuotationMobileLock';
 import { stripHtmlToPlainText } from '../utils/richTextUtils';
 import { getProductGroupBenefitNotice } from '../utils/productDisplayUtils';
+import { hasCustomerSendInfo, sendQuotationToTelegram } from '../utils/telegramService';
+import { QuotationContactPromptModal, QuotationSendSuccessModal } from './QuotationSendModals';
 
 interface Props {
   product: Product;
@@ -60,6 +62,10 @@ const QuotationModal: React.FC<Props> = ({
   const [isSubmittingInquiry, setIsSubmittingInquiry] = useState(false);
   const [inquiryError, setInquiryError] = useState<string | null>(null);
   const [submissionNotice, setSubmissionNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [showTelegramContactModal, setShowTelegramContactModal] = useState(false);
+  const [showTelegramSuccessModal, setShowTelegramSuccessModal] = useState(false);
+  const [isSendingToTelegram, setIsSendingToTelegram] = useState(false);
+  const [telegramSendError, setTelegramSendError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!product) return;
@@ -387,6 +393,85 @@ const QuotationModal: React.FC<Props> = ({
       return await onRequireLogin();
     }
     return true;
+  };
+
+  const executeSendToTelegram = async (overrideInfo?: {
+    customerName: string;
+    customerContact: string;
+    customerNotes: string;
+  }) => {
+    if (isSendingToTelegram) return;
+    setIsSendingToTelegram(true);
+    setTelegramSendError(null);
+
+    try {
+      const finalName = (overrideInfo?.customerName || inquiryName || customerName || '').trim();
+      const finalContact = (overrideInfo?.customerContact || inquiryContact || '').trim();
+      const finalNotes = (overrideInfo?.customerNotes ?? inquiryNotes ?? '').trim();
+
+      if (overrideInfo) {
+        if (finalName) {
+          setCustomerName(finalName);
+          setInquiryName(finalName);
+        }
+        if (finalContact) {
+          setInquiryContact(finalContact);
+        }
+        if (overrideInfo.customerNotes) {
+          setInquiryNotes(overrideInfo.customerNotes);
+        }
+      }
+
+      const selectedOptions = selectedCostItems.map((it) => {
+        const cleanDetail = sanitizeNonGolfPriceText(it.detail) || it.detail;
+        return `[${it.category}] ${cleanDetail} (${it.quantity})`;
+      });
+      const excludedOptions = excludedCostItems.map((it) => it.category);
+
+      await sendQuotationToTelegram({
+        customerName: finalName,
+        customerContact: finalContact,
+        productTitle: product.title,
+        region: product.location,
+        duration: product.duration,
+        departureDate: departureDate || '미정',
+        personCount,
+        selectedOptions,
+        excludedOptions,
+        perPersonUSD,
+        perPersonKRW,
+        totalUSD: groupTotalUSD,
+        totalKRW: groupTotalKRW,
+        customerNotes: finalNotes,
+        sourceLabel: 'A4 여행 견적 및 일정 안내서',
+      });
+
+      setShowTelegramContactModal(false);
+      setShowTelegramSuccessModal(true);
+    } catch (err) {
+      const errMsg = extractReadableErrorMessage(
+        err,
+        '담당자 전송 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.'
+      );
+      setTelegramSendError(errMsg);
+      if (!showTelegramContactModal) {
+        setSubmissionNotice({ type: 'error', message: errMsg });
+      }
+    } finally {
+      setIsSendingToTelegram(false);
+    }
+  };
+
+  const handleClickSendToManager = async () => {
+    if (isSendingToTelegram) return;
+    const candidateName = (inquiryName.trim() || customerName.trim());
+    const candidateContact = inquiryContact.trim();
+    if (hasCustomerSendInfo(candidateName, candidateContact)) {
+      await executeSendToTelegram();
+    } else {
+      setTelegramSendError(null);
+      setShowTelegramContactModal(true);
+    }
   };
 
   const handleOpenOnlineInquiry = async () => {
@@ -780,6 +865,8 @@ const QuotationModal: React.FC<Props> = ({
             showDetailedCosts={showDetailedCosts}
             isLoggedIn={isLoggedIn}
             onRequireLogin={onRequireLogin}
+            onSendToManager={handleClickSendToManager}
+            isSendingToManager={isSendingToTelegram}
             uncheckedKeys={effectiveUncheckedKeys}
             onUncheckedKeysChange={handleUncheckedKeysChange}
           />
@@ -803,10 +890,10 @@ const QuotationModal: React.FC<Props> = ({
 
         {/* Unified Sticky Bottom Action Bar for 1:1 Online Application */}
         <div
-          className="no-print w-full max-w-full overflow-x-hidden bg-white/95 backdrop-blur-md border-t border-black/[0.08] px-3 sm:px-6 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 shrink-0 z-20"
+          className="no-print w-full max-w-full overflow-x-hidden bg-white/95 backdrop-blur-md border-t border-black/[0.08] px-3 sm:px-6 py-2.5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0 z-20"
           style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 0.75rem)' }}
         >
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex sm:block items-baseline justify-between gap-2 sm:flex-1">
             <span className="text-[10px] sm:text-xs text-[#8E8E93] font-semibold block truncate">
               {personCount === 1
                 ? '총 1인 예상 견적 (1인 기준)'
@@ -820,20 +907,32 @@ const QuotationModal: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <a
-              href="https://open.kakao.com/o/sSFSVlZi"
-              target="_blank"
-              rel="noreferrer"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-3 bg-[#FEE500] hover:bg-[#FDD835] text-[#191919] font-bold rounded-xl text-xs sm:text-sm transition active:scale-95"
+          <div className="grid grid-cols-2 sm:flex items-center gap-1.5 sm:gap-2 shrink-0 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={handleClickSendToManager}
+              disabled={isSendingToTelegram}
+              className="inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-2.5 sm:py-3 bg-[#FEE500] hover:bg-[#FDD835] text-[#191919] font-extrabold rounded-xl text-[11px] sm:text-sm transition active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
             >
-              <span>💬</span>
-              <span>카톡 상담</span>
-            </a>
+              {isSendingToTelegram ? (
+                <>
+                  <span
+                    className="inline-block w-3.5 h-3.5 border-2 border-[#191919]/25 border-t-[#191919] rounded-full animate-spin shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>전송 중...</span>
+                </>
+              ) : (
+                <>
+                  <Send className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>담당자에게 전송하기</span>
+                </>
+              )}
+            </button>
             <button
               type="button"
               onClick={handleOpenOnlineInquiry}
-              className="px-3 sm:px-6 py-3 bg-[#0A7E54] hover:bg-[#086945] text-white font-bold rounded-xl text-xs sm:text-sm md:text-base shadow-md transition-all duration-200 flex items-center gap-1.5 active:scale-95 cursor-pointer whitespace-nowrap"
+              className="px-2.5 sm:px-6 py-2.5 sm:py-3 bg-[#0A7E54] hover:bg-[#086945] text-white font-bold rounded-xl text-[11px] sm:text-sm md:text-base shadow-md transition-all duration-200 flex items-center justify-center gap-1 sm:gap-1.5 active:scale-95 cursor-pointer whitespace-nowrap"
             >
               <span>📩</span>
               <span>1:1 온라인 견적 신청하기</span>
@@ -1102,6 +1201,27 @@ const QuotationModal: React.FC<Props> = ({
           </div>
         </div>
       )}
+
+      <QuotationContactPromptModal
+        isOpen={showTelegramContactModal}
+        initialName={inquiryName || customerName}
+        initialContact={inquiryContact}
+        initialNotes={inquiryNotes}
+        productTitle={product.title}
+        personCount={personCount}
+        departureDate={departureDate}
+        totalUSD={groupTotalUSD}
+        totalKRW={groupTotalKRW}
+        isSending={isSendingToTelegram}
+        errorMessage={telegramSendError}
+        onClose={() => !isSendingToTelegram && setShowTelegramContactModal(false)}
+        onSubmit={executeSendToTelegram}
+      />
+
+      <QuotationSendSuccessModal
+        isOpen={showTelegramSuccessModal}
+        onClose={() => setShowTelegramSuccessModal(false)}
+      />
     </div>
   );
 };

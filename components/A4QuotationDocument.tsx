@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { Send } from 'lucide-react';
 import {
   generateQuotationPdf,
   triggerBlobDownload,
@@ -7,6 +8,8 @@ import { appAlert } from '../services/dialogService';
 import { isGolfCostItem, sanitizeNonGolfPriceText } from '../utils/costBreakdownUtils';
 import { unifyDinnerText } from '../utils/productDisplayUtils';
 import { COMPANY_INFO } from '../constants';
+import { hasCustomerSendInfo, sendQuotationToTelegram } from '../utils/telegramService';
+import { QuotationContactPromptModal, QuotationSendSuccessModal } from './QuotationSendModals';
 
 export interface CostItem {
   category: string;
@@ -60,6 +63,8 @@ export interface A4QuotationProps {
   showDetailedCosts?: boolean;
   isLoggedIn?: boolean;
   onRequireLogin?: () => Promise<boolean>;
+  onSendToManager?: () => void;
+  isSendingToManager?: boolean;
 }
 
 export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
@@ -85,12 +90,18 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
   showDetailedCosts = false,
   isLoggedIn = true,
   onRequireLogin,
+  onSendToManager,
+  isSendingToManager = false,
 }) => {
   const documentRef = useRef<HTMLDivElement>(null);
   const exactA4Ref = useRef<HTMLDivElement>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [internalUncheckedKeys, setInternalUncheckedKeys] = useState<Record<string, boolean>>({});
+  const [standaloneContactOpen, setStandaloneContactOpen] = useState(false);
+  const [standaloneSuccessOpen, setStandaloneSuccessOpen] = useState(false);
+  const [standaloneSending, setStandaloneSending] = useState(false);
+  const [standaloneSendError, setStandaloneSendError] = useState<string | null>(null);
   const uncheckedKeys = controlledUncheckedKeys ?? internalUncheckedKeys;
 
   const getCostItemKey = (item: CostItem, idx: number) => `${item.category}__${idx}`;
@@ -431,6 +442,70 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
     };
   })();
 
+  const executeStandaloneTelegramSend = async (overrideInfo?: {
+    customerName: string;
+    customerContact: string;
+    customerNotes: string;
+  }) => {
+    if (standaloneSending) return;
+    setStandaloneSending(true);
+    setStandaloneSendError(null);
+    try {
+      const safeCount = Math.max(1, personCount || 1);
+      const perPersonUSD = Math.round(finalTotalUSD / safeCount);
+      const perPersonKRW = Math.round(finalTotalKRW / safeCount);
+      const selectedOptions = selectedCostItems.map(
+        (item) => `[${item.category}] ${sanitizeNonGolfPriceText(item.detail) || item.detail} (${item.quantity})`
+      );
+      const excludedOptions = costItems
+        .filter((item, idx) => !isCostItemSelected(item, idx))
+        .map((item) => item.category);
+
+      await sendQuotationToTelegram({
+        customerName: overrideInfo?.customerName || customerName,
+        customerContact: overrideInfo?.customerContact || customerContact,
+        productTitle: computedNotice.titleText,
+        region: computedNotice.regionText,
+        duration: computedNotice.durationText,
+        departureDate: formattedDateRange,
+        personCount: safeCount,
+        selectedOptions,
+        excludedOptions,
+        perPersonUSD,
+        perPersonKRW,
+        totalUSD: finalTotalUSD,
+        totalKRW: finalTotalKRW,
+        customerNotes: overrideInfo?.customerNotes || notes,
+        sourceLabel: 'A4 여행 견적 및 일정 안내서',
+      });
+
+      setStandaloneContactOpen(false);
+      setStandaloneSuccessOpen(true);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '전송 중 오류가 발생했습니다.';
+      setStandaloneSendError(msg);
+      showToast(`⚠️ ${msg}`);
+    } finally {
+      setStandaloneSending(false);
+    }
+  };
+
+  const handleToolbarSendClick = async () => {
+    if (onSendToManager) {
+      onSendToManager();
+      return;
+    }
+    if (standaloneSending) return;
+    if (hasCustomerSendInfo(customerName, customerContact)) {
+      await executeStandaloneTelegramSend();
+    } else {
+      setStandaloneSendError(null);
+      setStandaloneContactOpen(true);
+    }
+  };
+
+  const effectiveIsSending = onSendToManager ? isSendingToManager : standaloneSending;
+
   // Copy Quotation Summary Text
   const handleCopyText = async () => {
     if (!(await ensureMemberAccess())) return;
@@ -596,11 +671,24 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
 
             <button
               type="button"
-              onClick={() => window.open('https://open.kakao.com/o/sSFSVlZi', '_blank')}
-              className="col-span-3 sm:col-span-1 py-2 sm:py-2 px-3 sm:px-4 bg-[#FEE500] text-[#191919] text-xs sm:text-sm font-black rounded-xl hover:bg-[#FDD835] transition shadow-xs flex items-center justify-center gap-1 active:scale-95 cursor-pointer whitespace-nowrap"
+              onClick={handleToolbarSendClick}
+              disabled={effectiveIsSending}
+              className="col-span-3 sm:col-span-1 py-2 sm:py-2 px-3 sm:px-4 bg-[#FEE500] text-[#191919] text-xs sm:text-sm font-black rounded-xl hover:bg-[#FDD835] transition shadow-xs flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
             >
-              <span>💬</span>
-              <span>카카오톡 즉시 상담</span>
+              {effectiveIsSending ? (
+                <>
+                  <span
+                    className="inline-block w-3.5 h-3.5 border-2 border-[#191919]/25 border-t-[#191919] rounded-full animate-spin shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>전송 중...</span>
+                </>
+              ) : (
+                <>
+                  <Send className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>담당자에게 전송하기</span>
+                </>
+              )}
             </button>
 
             {onClose && (
@@ -1330,6 +1418,30 @@ export const A4QuotationDocument: React.FC<A4QuotationProps> = ({
           }
         }
       `}</style>
+
+      {!onSendToManager && (
+        <>
+          <QuotationContactPromptModal
+            isOpen={standaloneContactOpen}
+            initialName={customerName}
+            initialContact={customerContact}
+            initialNotes={notes}
+            productTitle={computedNotice.titleText}
+            personCount={personCount}
+            departureDate={departureDate || formattedDateRange}
+            totalUSD={finalTotalUSD}
+            totalKRW={finalTotalKRW}
+            isSending={standaloneSending}
+            errorMessage={standaloneSendError}
+            onClose={() => !standaloneSending && setStandaloneContactOpen(false)}
+            onSubmit={executeStandaloneTelegramSend}
+          />
+          <QuotationSendSuccessModal
+            isOpen={standaloneSuccessOpen}
+            onClose={() => setStandaloneSuccessOpen(false)}
+          />
+        </>
+      )}
     </div>
   );
 };
