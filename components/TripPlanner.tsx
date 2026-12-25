@@ -58,8 +58,6 @@ export const TripPlanner: React.FC<Props> = ({
   masterOptionPool,
   products = [],
   isAdmin = false,
-  isLoggedIn = true,
-  onRequireLogin,
   showDetailedCosts = false,
   onToggleAdminDetailedCosts,
   prefilledPost,
@@ -68,21 +66,6 @@ export const TripPlanner: React.FC<Props> = ({
   onClearTravelStylePrefill,
 }) => {
   const pool = masterOptionPool || INITIAL_MASTER_OPTION_POOL;
-  const ensureMemberLoginForQuotation = async (): Promise<boolean> => {
-    if (isLoggedIn) return true;
-    if (onRequireLogin) {
-      return await onRequireLogin();
-    }
-    await appAlert(
-      '견적서 미리보기, 저장 및 신청은 로그인 회원 전용 서비스입니다. 로그인 후 이용해 주세요.',
-      {
-        title: '회원 전용 안내',
-        tone: 'info',
-        confirmText: '확인',
-      }
-    );
-    return false;
-  };
   const [activePackage, setActivePackage] = useState<CustomTripPackage | null>(null);
   
   // Customization state for active package
@@ -593,8 +576,7 @@ export const TripPlanner: React.FC<Props> = ({
   const calculateDIYEstimatedPrice = () => getDIYPriceBreakdown().perPersonWithShareUSD;
 
   // Build DIY package dynamically & open into customizer (View 2)
-  const handleCreateDIYPackage = async () => {
-    if (!(await ensureMemberLoginForQuotation())) return;
+  const handleCreateDIYPackage = () => {
     const days = diyNights + 1;
     const totalEst = calculateDIYEstimatedPrice();
     const isGolf = diyActivityMode === 'golf';
@@ -1855,7 +1837,6 @@ export const TripPlanner: React.FC<Props> = ({
   // Direct PDF Download of A4 Quotation Sheet
   const handleDownloadPDF = async () => {
     if (isDownloadingPdf) return;
-    if (!(await ensureMemberLoginForQuotation())) return;
     const targetElement = a4QuotationPrintRef.current || quotationCardRef.current;
     if (!targetElement) {
       showToast('⚠️ 견적서 양식을 찾을 수 없습니다. 화면을 새로고침한 후 다시 시도해주세요.');
@@ -1976,9 +1957,8 @@ export const TripPlanner: React.FC<Props> = ({
     }
   };
 
-  // Open Quote Preview Modal (members only)
-  const handleOpenQuotePreview = async () => {
-    if (!(await ensureMemberLoginForQuotation())) return;
+  // Open Quote Preview Modal
+  const handleOpenQuotePreview = () => {
     setShowQuotePreviewModal(true);
     void trackVisitorAction(
       '견적/문의',
@@ -1987,8 +1967,7 @@ export const TripPlanner: React.FC<Props> = ({
   };
 
   // Open 1:1 Online Inquiry Modal
-  const handleOpenOnlineInquiry = async () => {
-    if (!(await ensureMemberLoginForQuotation())) return;
+  const handleOpenOnlineInquiry = () => {
     setShowInquiryModal(true);
     setInquirySuccess(false);
     setInquiryError(null);
@@ -1998,7 +1977,6 @@ export const TripPlanner: React.FC<Props> = ({
   const handleSubmitOnlineInquiry = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmittingEmail) return;
-    if (!(await ensureMemberLoginForQuotation())) return;
 
     const trimmedName = customerName.trim();
     const trimmedContact = customerContact.trim();
@@ -6191,8 +6169,7 @@ export const TripPlanner: React.FC<Props> = ({
                 onClose={() => setShowQuotePreviewModal(false)}
                 showControls={true}
                 showDetailedCosts={showDetailedCosts}
-                isLoggedIn={isLoggedIn}
-                onRequireLogin={ensureMemberLoginForQuotation}
+                isLoggedIn={true}
                 onSendToManager={() => handleClickSendToManager('A4 여행 견적 및 일정 안내서')}
                 isSendingToManager={isSendingToTelegram}
               />

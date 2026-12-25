@@ -28,8 +28,6 @@ const QuotationModal: React.FC<Props> = ({
   onClose,
   initialPersonCount,
   isAdmin = false,
-  isLoggedIn = true,
-  onRequireLogin,
   showDetailedCosts = false,
   onToggleAdminDetailedCosts,
 }) => {
@@ -388,13 +386,6 @@ const QuotationModal: React.FC<Props> = ({
     ],
   };
 
-  const ensureMemberAccess = async (): Promise<boolean> => {
-    if (onRequireLogin && !isLoggedIn) {
-      return await onRequireLogin();
-    }
-    return true;
-  };
-
   const executeSendToTelegram = async (overrideInfo?: {
     customerName: string;
     customerContact: string;
@@ -474,8 +465,7 @@ const QuotationModal: React.FC<Props> = ({
     }
   };
 
-  const handleOpenOnlineInquiry = async () => {
-    if (!(await ensureMemberAccess())) return;
+  const handleOpenOnlineInquiry = () => {
     setInquiryError(null);
     if (!inquiryName && customerName && customerName !== '고객') {
       setInquiryName(customerName);
@@ -486,7 +476,6 @@ const QuotationModal: React.FC<Props> = ({
   const handleSubmitOnlineInquiry = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmittingInquiry) return;
-    if (!(await ensureMemberAccess())) return;
 
     const trimmedName = (inquiryName || '').trim();
     const trimmedContact = (inquiryContact || '').trim();
@@ -863,8 +852,7 @@ const QuotationModal: React.FC<Props> = ({
             onClose={onClose}
             showControls={true}
             showDetailedCosts={showDetailedCosts}
-            isLoggedIn={isLoggedIn}
-            onRequireLogin={onRequireLogin}
+            isLoggedIn={true}
             onSendToManager={handleClickSendToManager}
             isSendingToManager={isSendingToTelegram}
             uncheckedKeys={effectiveUncheckedKeys}

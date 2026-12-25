@@ -9,7 +9,6 @@ import {
   getProductDisplayPricing,
   getProductGroupBadge,
 } from '../utils/productDisplayUtils';
-import { appConfirm } from '../services/dialogService';
 import RecommendedDiscountModal, {
   isDiscountPopupHiddenToday,
   hideDiscountPopupToday
@@ -101,8 +100,6 @@ const CategoryPage: React.FC<Props> = ({
   isLoading = false,
   onProductClick,
   onProductPreview,
-  isLoggedIn,
-  onReqLogin,
   recommendedDiscountPopup
 }) => {
   const isRecommendedCategory = category === '추천 상품';
@@ -178,13 +175,6 @@ const CategoryPage: React.FC<Props> = ({
   const handlePreviewClick = async (product: Product) => {
     if (onProductPreview) {
       onProductPreview(product);
-      return;
-    }
-    if (!isLoggedIn) {
-      const ok = await appConfirm('상세 정보 보기 및 상담 문의는 로그인 후 이용 가능합니다. 로그인하시겠습니까?');
-      if (ok) {
-        onReqLogin?.();
-      }
       return;
     }
     // Convert Product to PageSection for SectionDetailModal
