@@ -57,7 +57,10 @@ interface Props {
   posts: CommunityPost[];
   setPosts: (posts: CommunityPost[]) => void;
   popup: PopupNotification;
-  setPopup: (popup: PopupNotification) => void;
+  setPopup: (
+    popup: PopupNotification,
+    options?: { immediate?: boolean }
+  ) => Promise<{ success: boolean; localSaved?: boolean; cloudSynced?: boolean; skipped?: boolean; errorMessage?: string } | void> | void;
   recommendedDiscountPopup?: RecommendedDiscountPopup;
   setRecommendedDiscountPopup?: (popup: RecommendedDiscountPopup) => void;
   notices?: NoticeItem[];
@@ -228,6 +231,19 @@ const AdminDashboard: React.FC<Props> = ({
   const [showDiscountPopupLivePreview, setShowDiscountPopupLivePreview] = useState(false);
   const [showPopupUrlModal, setShowPopupUrlModal] = useState(false);
   const [popupUrlInput, setPopupUrlInput] = useState('');
+  const [popupDraft, setPopupDraft] = useState<PopupNotification>(popup);
+  const [isPopupDirty, setIsPopupDirty] = useState(false);
+  const [isSavingPopup, setIsSavingPopup] = useState(false);
+  const [popupSaveFeedback, setPopupSaveFeedback] = useState<{
+    status: 'idle' | 'saving' | 'success' | 'error';
+    message: string;
+  }>({ status: 'idle', message: '' });
+
+  useEffect(() => {
+    if (!isPopupDirty) {
+      setPopupDraft(popup);
+    }
+  }, [popup, isPopupDirty]);
 
   // Google Drive Config
   const [showDriveConfig, setShowDriveConfig] = useState(false);
@@ -1545,7 +1561,43 @@ const AdminDashboard: React.FC<Props> = ({
   };
 
   const handlePopupChange = (field: keyof PopupNotification, value: any) => {
-    setPopup({ ...popup, [field]: value });
+    setPopupDraft(prev => ({ ...prev, [field]: value }));
+    setIsPopupDirty(true);
+    setPopupSaveFeedback(prev => (prev.status === 'idle' ? prev : { status: 'idle', message: '' }));
+  };
+
+  const handleSavePopupSettings = async () => {
+    if (isSavingPopup) return;
+    setIsSavingPopup(true);
+    setPopupSaveFeedback({ status: 'saving', message: '공지사항 팝업 설정을 저장 중입니다...' });
+
+    try {
+      const payload: PopupNotification = { ...popupDraft };
+      try {
+        localStorage.setItem('mango_popup_db', JSON.stringify(payload));
+      } catch (e) {
+        console.warn('Failed to backup popup to localStorage:', e);
+      }
+
+      const result = await setPopup(payload, { immediate: true });
+      if (result && result.success === false) {
+        const errMsg = result.errorMessage || 'DB 저장에 실패했습니다. 네트워크 및 관리자 인증 상태를 확인해주세요.';
+        setPopupSaveFeedback({ status: 'error', message: errMsg });
+        await appAlert(`⚠️ 공지사항 팝업 저장에 실패했습니다.\n\n${errMsg}`);
+        return;
+      }
+
+      setIsPopupDirty(false);
+      const successMsg = '공지사항 팝업 설정이 저장되어 실제 사이트에 적용되었습니다.';
+      setPopupSaveFeedback({ status: 'success', message: successMsg });
+      showToast(`✅ ${successMsg}`);
+    } catch (e: any) {
+      const errMsg = e?.message || '알 수 없는 오류가 발생했습니다.';
+      setPopupSaveFeedback({ status: 'error', message: errMsg });
+      await appAlert(`⚠️ 공지사항 팝업 저장 중 오류가 발생했습니다.\n\n${errMsg}`);
+    } finally {
+      setIsSavingPopup(false);
+    }
   };
 
   const handleDiscountPopupChange = <K extends keyof RecommendedDiscountPopup>(
@@ -2267,6 +2319,8 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
     setPageContents(INITIAL_PAGE_CONTENTS);
     setVideos(INITIAL_VIDEOS);
     setPosts(INITIAL_POSTS);
+    setPopupDraft(INITIAL_POPUP);
+    setIsPopupDirty(false);
     setPopup(INITIAL_POPUP);
     
     await appAlert('초기 데이터로 복구되었습니다. 잠시 후 서버와 동기화됩니다.');
@@ -7221,10 +7275,11 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                     <p className="text-xs text-gray-500">사용자가 웹을 열 때 팝업을 표시할지 결정합니다.</p>
                   </div>
                   <button 
-                    onClick={() => handlePopupChange('isActive', !popup.isActive)}
-                    className={`w-16 h-8 rounded-full transition-all relative ${popup.isActive ? 'bg-deepgreen' : 'bg-gray-300'}`}
+                    type="button"
+                    onClick={() => handlePopupChange('isActive', !popupDraft.isActive)}
+                    className={`w-16 h-8 rounded-full transition-all relative ${popupDraft.isActive ? 'bg-deepgreen' : 'bg-gray-300'}`}
                   >
-                    <div className={`absolute top-1 w-6 h-6 bg-white rounded-full transition-all ${popup.isActive ? 'left-9' : 'left-1'}`}></div>
+                    <div className={`absolute top-1 w-6 h-6 bg-white rounded-full transition-all ${popupDraft.isActive ? 'left-9' : 'left-1'}`}></div>
                   </button>
                 </div>
 
@@ -7234,7 +7289,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                       <label className="text-xs font-bold text-gray-400 uppercase ml-1">팝업 제목</label>
                       <input 
                         className="w-full p-4 bg-gray-50 rounded-2xl border-transparent focus:bg-white focus:border-gold-500 border outline-none font-bold"
-                        value={popup.title}
+                        value={popupDraft.title}
                         onChange={(e) => handlePopupChange('title', e.target.value)}
                         placeholder="팝업 제목을 입력하세요"
                       />
@@ -7243,7 +7298,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                       <label className="text-xs font-bold text-gray-400 uppercase ml-1">팝업 내용</label>
                       <textarea 
                         className="w-full p-4 bg-gray-50 rounded-2xl border-transparent focus:bg-white focus:border-gold-500 border outline-none h-40 resize-none text-sm"
-                        value={popup.content}
+                        value={popupDraft.content}
                         onChange={(e) => handlePopupChange('content', e.target.value)}
                         placeholder="팝업 내용을 입력하세요"
                       />
@@ -7252,7 +7307,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                       <label className="text-xs font-bold text-gray-400 uppercase ml-1">이동 링크 (선택)</label>
                       <input 
                         className="w-full p-4 bg-gray-50 rounded-2xl border-transparent focus:bg-white focus:border-gold-500 border outline-none text-sm"
-                        value={popup.link || ''}
+                        value={popupDraft.link || ''}
                         onChange={(e) => handlePopupChange('link', e.target.value)}
                         placeholder="https://..."
                       />
@@ -7268,7 +7323,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                         <span className="text-[10px] font-black bg-gold-100 text-deepgreen px-2 py-0.5 rounded-md border border-gold-300">
                           16:9 와이드 비율
                         </span>
-                        {popup.image && (
+                        {popupDraft.image && (
                           <span className="text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                             이미지 등록됨
                           </span>
@@ -7286,11 +7341,11 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                       onMouseUp={handlePopupMouseUp}
                       onMouseLeave={handlePopupMouseUp}
                     >
-                      {popup.image ? (
+                      {popupDraft.image ? (
                         <>
                           {/* Ambient Blurred Backdrop */}
                           <img
-                            src={getFreshImageUrl(popup.image)}
+                            src={getFreshImageUrl(popupDraft.image)}
                             alt=""
                             aria-hidden="true"
                             className="absolute inset-0 w-full h-full object-cover filter blur-2xl opacity-40 scale-125 pointer-events-none transition-all duration-300"
@@ -7298,14 +7353,14 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
 
                           {/* Interactive Foreground Image */}
                           <img 
-                            src={getFreshImageUrl(popup.image)} 
+                            src={getFreshImageUrl(popupDraft.image)} 
                             alt="Popup Preview" 
                             style={{
                               transform: `scale(${popupZoom}) translate(${popupPan.x / popupZoom}px, ${popupPan.y / popupZoom}px)`,
                               transition: isPopupDragging ? 'none' : 'transform 0.2s ease-out',
                             }}
                             className={`relative z-10 max-h-full max-w-full duration-300 ${
-                              popup.imageFit === 'cover' ? 'w-full h-full object-cover' : 'object-contain'
+                              popupDraft.imageFit === 'cover' ? 'w-full h-full object-cover' : 'object-contain'
                             }`}
                             onDoubleClick={() => {
                               if (popupZoom === 1) setPopupZoom(1.5);
@@ -7320,7 +7375,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                             <div className="pointer-events-auto flex items-center gap-1.5 bg-black/70 backdrop-blur-md text-white px-3 py-1 rounded-full text-[11px] font-bold shadow-md border border-white/10">
                               <span className="text-gold-300 font-black">16:9</span>
                               <span className="text-white/40">|</span>
-                              <span className="text-gold-200">{popup.imageFit === 'cover' ? '🔲 채우기' : '🖼️ 원본비율'}</span>
+                              <span className="text-gold-200">{popupDraft.imageFit === 'cover' ? '🔲 채우기' : '🖼️ 원본비율'}</span>
                               <span className="text-white/40">|</span>
                               <span className="text-white">{Math.round(popupZoom * 100)}%</span>
                               {popupZoom > 1 && (
@@ -7379,7 +7434,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                             <button
                               type="button"
                               onClick={() => {
-                                setPopupUrlInput(popup.image || '');
+                                setPopupUrlInput(popupDraft.image || '');
                                 setShowPopupUrlModal(true);
                               }}
                               className="bg-white/90 hover:bg-white text-gray-800 px-3 py-1.5 rounded-xl font-bold text-xs shadow-lg hover:shadow-xl transition flex items-center gap-1 active:scale-95 cursor-pointer"
@@ -7434,7 +7489,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                             1. 팝업 이미지 맞춤 방식 (Fit Mode)
                           </label>
                           <span className="text-[10px] text-gray-400">
-                            {popup.imageFit === 'cover' ? '영역 꽉 채우기' : '원본 비율 유지 (권장)'}
+                            {popupDraft.imageFit === 'cover' ? '영역 꽉 채우기' : '원본 비율 유지 (권장)'}
                           </span>
                         </div>
                         <div className="grid grid-cols-2 gap-2">
@@ -7442,7 +7497,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                             type="button"
                             onClick={() => handlePopupChange('imageFit', 'contain')}
                             className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                              popup.imageFit !== 'cover'
+                              popupDraft.imageFit !== 'cover'
                                 ? 'bg-deepgreen text-white shadow-md'
                                 : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-100'
                             }`}
@@ -7453,7 +7508,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                             type="button"
                             onClick={() => handlePopupChange('imageFit', 'cover')}
                             className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                              popup.imageFit === 'cover'
+                              popupDraft.imageFit === 'cover'
                                 ? 'bg-deepgreen text-white shadow-md'
                                 : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-100'
                             }`}
@@ -7472,10 +7527,10 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                             2. 팝업 이미지 비율 및 높이 규격 (Aspect / Height)
                           </label>
                           <span className="text-[10px] text-gray-400 font-bold text-deepgreen">
-                            {popup.imageHeight === '16:9' || !popup.imageHeight ? '⭐ 16:9 와이드 (표준)' :
-                             popup.imageHeight === 'compact' ? '슬림 190px' :
-                             popup.imageHeight === 'large' ? '확장 340px' :
-                             popup.imageHeight === 'auto' ? '자동 높이' : '표준 260px'}
+                            {popupDraft.imageHeight === '16:9' || !popupDraft.imageHeight ? '⭐ 16:9 와이드 (표준)' :
+                             popupDraft.imageHeight === 'compact' ? '슬림 190px' :
+                             popupDraft.imageHeight === 'large' ? '확장 340px' :
+                             popupDraft.imageHeight === 'auto' ? '자동 높이' : '표준 260px'}
                           </span>
                         </div>
                         <div className="grid grid-cols-5 gap-1.5">
@@ -7486,7 +7541,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                             { key: 'large', label: '확장 높이', sub: '340px' },
                             { key: 'auto', label: '자동 비율', sub: 'Auto' },
                           ].map((item) => {
-                            const isSelected = (popup.imageHeight || '16:9') === item.key;
+                            const isSelected = (popupDraft.imageHeight || '16:9') === item.key;
                             return (
                               <button
                                 key={item.key}
@@ -7519,8 +7574,45 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
                   </div>
                 </div>
               </div>
-              <div className="bg-gray-50 p-6 text-center">
-                <p className="text-xs text-gray-400 italic">※ 팝업 설정은 변경 즉시 실시간으로 반영됩니다.</p>
+              <div className="bg-gray-50 p-6 flex flex-col items-center justify-center gap-3 border-t border-gray-100">
+                <div className="flex flex-wrap items-center justify-center gap-3 w-full">
+                  <button
+                    type="button"
+                    onClick={() => void handleSavePopupSettings()}
+                    disabled={isSavingPopup}
+                    className="w-full sm:w-auto min-w-[280px] px-8 py-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white rounded-2xl font-black text-sm sm:text-base shadow-lg hover:shadow-xl transition flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                  >
+                    <span>{isSavingPopup ? '⏳' : '💾'}</span>
+                    <span>{isSavingPopup ? '공지사항 팝업 저장 중...' : '공지사항 설정 저장 및 적용'}</span>
+                  </button>
+                </div>
+
+                {popupSaveFeedback.status !== 'idle' && (
+                  <p
+                    className={`text-xs font-bold flex items-center gap-1.5 ${
+                      popupSaveFeedback.status === 'error'
+                        ? 'text-rose-600'
+                        : popupSaveFeedback.status === 'saving'
+                          ? 'text-amber-600'
+                          : 'text-emerald-700'
+                    }`}
+                  >
+                    <span>
+                      {popupSaveFeedback.status === 'error'
+                        ? '❌'
+                        : popupSaveFeedback.status === 'saving'
+                          ? '⏳'
+                          : '✅'}
+                    </span>
+                    <span>{popupSaveFeedback.message}</span>
+                  </p>
+                )}
+
+                <p className="text-xs text-gray-500">
+                  {isPopupDirty
+                    ? '⚠️ 저장되지 않은 변경 사항이 있습니다. 위 저장 버튼을 눌러야 DB와 실제 사이트에 적용됩니다.'
+                    : '※ 수정 후 [공지사항 설정 저장 및 적용] 버튼을 눌러야 DB(Supabase/로컬 저장소)와 실제 사이트에 반영됩니다.'}
+                </p>
               </div>
             </div>
           </div>
@@ -8229,7 +8321,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
       )}
 
       {/* 4. Fullscreen Lightbox Modal for Notice Image */}
-      {showPopupFullscreen && popup.image && (
+      {showPopupFullscreen && popupDraft.image && (
         <div 
           className="fixed inset-0 z-[10010] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-0 md:p-4 animate-fade-in select-none"
         >
@@ -8302,14 +8394,14 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
           >
             {/* Ambient Blurred Backdrop */}
             <img
-              src={getFreshImageUrl(popup.image)}
+              src={getFreshImageUrl(popupDraft.image)}
               alt=""
               aria-hidden="true"
               className="absolute inset-0 w-full h-full object-cover filter blur-3xl opacity-30 scale-125 pointer-events-none"
             />
             {/* Foreground Main Poster */}
             <img
-              src={getFreshImageUrl(popup.image)}
+              src={getFreshImageUrl(popupDraft.image)}
               alt="Popup Fullscreen"
               style={{
                 transform: `scale(${popupZoom}) translate(${popupPan.x / popupZoom}px, ${popupPan.y / popupZoom}px)`,
@@ -8352,11 +8444,11 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.users; EXCEPTIO
               ✕
             </button>
             <WelcomePopupCard
-              popup={popup}
+              popup={popupDraft}
               isPreview={true}
               onClose={() => setShowPopupLivePreview(false)}
               onQuoteAction={() => {
-                const link = (popup.link || '').trim();
+                const link = (popupDraft.link || '').trim();
                 void appAlert(
                   link
                     ? `[링크 이동 테스트]\n${link} 로 이동합니다.`

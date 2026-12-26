@@ -482,7 +482,15 @@ const App: React.FC = () => {
     };
   };
 
-  const [popup, setPopup] = useState<PopupNotification>(INITIAL_POPUP);
+  const [popup, setPopup] = useState<PopupNotification>(() => {
+    try {
+      const saved = localStorage.getItem('mango_popup_db');
+      if (saved) {
+        return { ...INITIAL_POPUP, ...JSON.parse(saved) };
+      }
+    } catch {}
+    return INITIAL_POPUP;
+  });
   const [recommendedDiscountPopup, setRecommendedDiscountPopup] = useState<RecommendedDiscountPopup>(() => {
     try {
       const saved = localStorage.getItem('mango_recommended_discount_popup_db');
@@ -963,6 +971,9 @@ const App: React.FC = () => {
           }
           if (data.popup) {
             setPopup(data.popup);
+            try {
+              localStorage.setItem('mango_popup_db', JSON.stringify(data.popup));
+            } catch {}
           }
           if ((data as any).recommendedDiscountPopup) {
             const mergedRecPopup = { ...INITIAL_RECOMMENDED_DISCOUNT_POPUP, ...(data as any).recommendedDiscountPopup };
@@ -1221,9 +1232,48 @@ const App: React.FC = () => {
     debouncedSyncPages(newContents);
   };
 
-  const handleUpdatePopup = async (newPopup: PopupNotification) => {
+  const handleUpdatePopup = async (
+    newPopup: PopupNotification,
+    options?: { immediate?: boolean }
+  ): Promise<{ success: boolean; localSaved: boolean; cloudSynced: boolean; skipped?: boolean; errorMessage?: string }> => {
     setPopup(newPopup);
-    debouncedSyncPopup(newPopup);
+    latestSyncSnapshotRef.current = { ...latestSyncSnapshotRef.current, popup: newPopup };
+
+    let localSaved = false;
+    let localError = '';
+    try {
+      localStorage.setItem('mango_popup_db', JSON.stringify(newPopup));
+      localSaved = true;
+    } catch (e: any) {
+      console.warn("Failed to write popup to localStorage:", e);
+      localError = e?.name === 'QuotaExceededError'
+        ? '브라우저 저장 공간(5MB)이 부족하여 로컬 저장에 실패했습니다.'
+        : (e?.message || '로컬 저장에 실패했습니다.');
+    }
+
+    if (options?.immediate === false) {
+      debouncedSyncPopup(newPopup);
+      return {
+        success: localSaved,
+        localSaved,
+        cloudSynced: false,
+        skipped: !isSupabaseConfigured,
+        errorMessage: localError || undefined,
+      };
+    }
+
+    const syncRes = await runQueuedSync('popup', () =>
+      supabaseService.savePopup(newPopup)
+    );
+    const cloudSynced = Boolean(syncRes.success && !syncRes.skipped);
+    const overallSuccess = isSupabaseConfigured ? syncRes.success : localSaved;
+    return {
+      success: overallSuccess,
+      localSaved,
+      cloudSynced,
+      skipped: syncRes.skipped,
+      errorMessage: syncRes.errorMessage || localError || undefined,
+    };
   };
 
   const handleUpdateRecommendedDiscountPopup = async (newDiscountPopup: RecommendedDiscountPopup) => {
